@@ -1,0 +1,83 @@
+---
+title: 'Project EDA'
+format: 
+  docx:
+    fig-format: retina
+---
+##Group contract
+**Group number**: L15G03
+**Name**: Yuhan Cheng
+**GitHub link**: https://github.sydney.edu.au/hsun3103/L15G03-Group-Project
+
+##Exploratory data analysis
+
+**Data set**: House prices in New York
+**Dependent variable**: Price
+```{r}
+data = read.csv("housing-prices-ge19.txt", sep = "\t")
+library(ggplot2)
+library(dplyr)
+library(visdat)
+```
+I started by checking for missing values.
+```{r}
+visdat::vis_miss(data) + coord_flip() + theme(legend.position = "none")
+```
+
+```{r}
+ggplot(data, aes(y = Price)) +
+  geom_boxplot() +
+  labs(y = "Price") +
+  scale_y_continuous(labels = scales::comma)
+
+
+ggplot(data, aes(x = Price)) +
+  geom_histogram(binwidth = 10000,fill = "skyblue",color = 1) +
+  labs(x = "Price", y = "Count") +
+  scale_x_continuous(labels = scales::comma)
+
+```
+
+The majority of house prices are distributed between approximately 100,000 and 300,000, with a median around 200,000. The two charts both show a significant skewed distribution. We can also observe some outliers in the boxplot, indicating that the dataset contains many high-priced properties.
+
+```{r}
+boxplot_gg <- ggplot(data, aes(x = factor(Living.Area), y = Price)) +
+  geom_boxplot() +
+  labs(x = "Living Area", y = "Price", title = "Price vs Living Area") +
+  scale_y_continuous(labels = scales::comma)
+boxplot_gg
+```
+
+
+
+```{r}
+ggplot(data, aes(x = Living.Area, y = Price)) +
+  geom_point(alpha = 0.5) +
+  labs(x = "Living Area", y = "Price") +
+  scale_y_continuous(labels = scales::comma)
+```
+
+
+```{r}
+ggplot(data, aes(x = factor(Age), y = Price)) +
+  geom_boxplot() +
+  labs(x = "Age (Categorized)", y = "Price", title = "Price vs Age") +
+```
+
+
+```{r}
+ggplot(data, aes(x = factor(Waterfront), y = Price)) +
+  geom_boxplot() +
+  labs(x = "Waterfront", y = "Price") +
+  scale_y_continuous(labels = scales::comma) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,659 @@
+---
+title: "Multiple Regression Analysis: Predicting Housing Prices"
+author:
+  - name: Vicii Sun
+    affiliation: a
+  - name: Ian Kim
+    affiliation: a
+  - name: Yuhan Cheng
+    affiliation: a
+  - name: Cheng Jin
+    affiliation: a
+address:
+  - code: a
+    address: L15G03,DATA2002, The University of Sydney, Sydney, NSW, Australia
+doi_footer: "https://github.sydney.edu.au/hsun3103/L15G03"
+abstract: |
+  This study aims to predict housing prices using a multiple regression model. The primary objectives are to identify key factors influencing housing prices and assess their impact. The model building process involved EDA, preprocessing, assumption diagnosis, both automatic and manual model selection, and perfermance evaluation. The findings reveal that `lot size`, `living area`, and the number of `bathrooms` have significant positive impacts on housing prices, while `new construction` surprisingly shows a negative correlation.
+
+keywords:
+  - Multiple Linear Regression
+  - Housing Market
+  - House Price
+  - Prediction Model
+papersize: letter
+fontsize: 9pt
+bibliography: pinp
+footer_contents: "Multiple Regression Analysis: Predicting Housing Prices"
+output: pinp::pinp
+
+# Required: Vignette metadata for inclusion in a package.
+vignette: >
+  %\VignetteIndexEntry{YourPackage-vignetteentry}
+  %\VignetteKeywords{YourPackage, r, anotherkeyword}
+  %\VignettePackage{YourPackage}
+  %\VignetteEngine{knitr::rmarkdown}
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+```{r setup ,include=FALSE}
+library(readr)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(car)
+library(MASS)
+library(knitr)
+library(kableExtra)
+library(gridExtra)
+library(scales)
+library(lmtest)
+library(caret)
+library(tibble)
+library(gridExtra)
+
+# Color theme
+color.navy <- "#1C5F9E"  # navy blue (main color)
+color.lightblue <- "#A7C6E5"  # light blue (for histogram fill)
+color.red <- "#e64626"
+color.orange <- "#FFB800"  # orange (for density line)
+color.teal <- "#20B2AA"  # teal (for mean line)
+color.text <- "#424242"  # dark gray (for text)
+title_size = 16
+
+# Read in the raw data
+data.raw = read_tsv("housing-prices-ge19.txt")
+colnames(data.raw) <- c("price", "lotSize", "waterfront", "age", "landValue", 
+                        "newConstruction", "centralAir", "fuel", "heating", "sewer", 
+                        "livingArea", "pctCollege", "bedrooms", "fireplaces", 
+                        "bathrooms", "rooms", "test")
+
+# Remove the test column
+data.raw = data.raw[,-17]
+data.raw$fuel <- as.factor(data.raw$fuel)
+data.raw$heating <- as.factor(data.raw$heating)
+data.raw$sewer <- as.factor(data.raw$sewer)
+
+# statistics
+q1 <- quantile(data.raw$price, 0.25)
+q3 <- quantile(data.raw$price, 0.75)
+iqr <- q3-q1
+mean_price <- mean(data.raw$price)
+
+distribution.original <- ggplot(data.raw, aes(x = price)) +
+  # shadow
+  geom_rect(aes(xmin = q3 + 1.5 * iqr, xmax = Inf, ymin = 0, ymax = Inf), fill = color.lightblue, alpha = 0.2) +
+  # histogram
+  geom_histogram(aes(y = ..density..), bins = 50, fill = color.lightblue, color = color.navy, alpha = 0.7) +
+  # density curve
+  geom_density(color = color.red) +
+  # vertical line for mean price
+  geom_vline(aes(xintercept = mean_price), color = color.red, linetype = "dashed") +
+  # annotation for mean
+  annotate("text", x = mean_price, y = max(density(data.raw$price)$y),
+           label = paste("Mean =", scales::dollar(round(mean_price/1000,1), suffix = "K")),
+           hjust = -0.1, vjust = 1, color = color.red, size = 2) +
+  # annotation for outliers
+  annotate("text", x = q3 + 1.6 *iqr, y = max(density(data.raw$price)$y) * 0.5,
+           label = "Potential\n Outliers Range",
+           hjust = 0, vjust = 1, color = color.red, size = 2, fontface = "italic") +
+  labs(title = "Raw Data",x = "Price", y = "Density") +
+  scale_x_continuous(labels = scales::dollar_format(scale = 1/1000, suffix = "K")) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 6, hjust = 0.5, color = color.text),
+    axis.title = element_text(size = 6, color = color.text),
+    axis.text = element_text(size = 5, color = color.text),
+    axis.text.y = element_blank(),
+    axis.title.y = element_blank(),
+    panel.grid.major = element_line(color = "gray90"),
+    panel.grid.minor = element_line(color = "gray95"),
+    plot.background = element_rect(fill = "white", color = NA),
+    panel.background = element_rect(fill = "white", color = NA)
+  )
+
+# full model after removed complete collinearity
+data.original = data.raw[, -which(names(data.raw) == "fuel")]
+full.model = lm(price ~ ., data = data.original)
+
+# Log transformation
+data.log <- data.original
+data.log$price = log(data.log$price)
+
+model.log = lm(price ~ ., data = data.log)
+
+# Calculate Cook's Distance and define threshold
+cooks_d <- cooks.distance(model.log)
+threshold <- 4 / nrow(data.log)
+
+data.categorized <- data.log %>%
+  mutate(cooks_distance = cooks_d,
+         is_outlier = cooks_d > threshold)
+
+# create a cleaned data frame
+data.cleaned <- filter(data.categorized, !is_outlier)
+
+
+distribution.processed <- ggplot(data.cleaned, aes(x = price)) +
+  # histogram
+  geom_histogram(aes(y = ..density..), bins = 50, fill = color.lightblue, color = color.navy, alpha = 0.7) +
+  # density curve
+  geom_density(color = color.red) +
+  labs(title = "Cleaned Data", x = "log(Price)", y = "Density") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 6, hjust = 0.5, color = color.text),
+    axis.title = element_text(size = 6, color = color.text),
+    axis.text = element_text(size = 5, color = color.text),
+    axis.text.y = element_blank(),
+    axis.title.y = element_blank(),
+    panel.grid.major = element_line(color = "gray90"),
+    panel.grid.minor = element_line(color = "gray95"),
+    plot.background = element_rect(fill = "white", color = NA),
+    panel.background = element_rect(fill = "white", color = NA)
+  )
+
+data.cleaned = data.cleaned[,-17]
+data.cleaned = data.cleaned[,-16]
+
+assumption_plots <- function(model) {
+  # Extract model information
+  residuals <- resid(model)
+  fitted_values <- fitted(model)
+  std_residuals <- rstandard(model)
+  
+  # 1. Residuals vs Fitted
+  p1 <- ggplot(data.frame(fitted = fitted_values, residuals = residuals), aes(x = fitted, y = residuals)) +
+    geom_point(alpha = 0.5, color = color.navy) +
+    geom_smooth(method = "loess", se = FALSE, color = "red") +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "blue") +
+    labs(title = "Residuals vs Fitted",
+         x = "Fitted values", 
+         y = "Residuals") +
+    theme_minimal() +
+    theme(
+    plot.title = element_text(size = 6, hjust = 0.5, color = color.text),
+    axis.title = element_text(size = 6, color = color.text),
+    axis.text = element_text(size = 5, color = color.text),
+    panel.grid.major = element_line(color = "gray90"),
+    panel.grid.minor = element_line(color = "gray95"),
+    plot.background = element_rect(fill = "white", color = NA),
+    panel.background = element_rect(fill = "white", color = NA)
+  )
+
+  # 2. Normal Q-Q Plot
+  p2 <- ggplot(data.frame(std_residuals = std_residuals), aes(sample = std_residuals)) +
+    stat_qq(alpha = 0.5, color = color.navy) +
+    stat_qq_line(color = "red") +
+    labs(title = "Normal Q-Q Plot",
+         x = "Theoretical Quantiles", 
+         y = "Standardized Residuals") +
+    theme_minimal()  +
+    theme(
+    plot.title = element_text(size = 6, hjust = 0.5, color = color.text),
+    axis.title = element_text(size = 6, color = color.text),
+    axis.text = element_text(size = 5, color = color.text),
+    panel.grid.major = element_line(color = "gray90"),
+    panel.grid.minor = element_line(color = "gray95"),
+    plot.background = element_rect(fill = "white", color = NA),
+    panel.background = element_rect(fill = "white", color = NA)
+  )
+
+  # Combine plots
+  grid.arrange(p1, p2, ncol = 2)
+
+  # Return invisibly
+  invisible(list(p1 = p1, p2 = p2))
+}
+
+model.full = lm(price ~ ., data = data.cleaned)
+model.aic = step(model.full, direction = "backward", trace = 0)
+
+model_summary <- summary(model.aic)
+coef_data <- data.frame(
+  Variable = rownames(coef(model_summary)),
+  Estimate = coef(model_summary)[,"Estimate"],
+  Std_Error = coef(model_summary)[,"Std. Error"],
+  t_value = coef(model_summary)[,"t value"],
+  p_value = coef(model_summary)[,"Pr(>|t|)"]
+)
+
+insignificant_vars <- coef_data %>%
+  filter(p_value > 0.05) %>%
+  mutate(
+    Estimate = round(Estimate, 4),
+    Std_Error = round(Std_Error, 4),
+    t_value = round(t_value, 4),
+    p_value = round(p_value, 4)
+  )
+
+
+model.reduced = lm(formula = price ~ lotSize + waterfront + age + landValue + 
+    newConstruction + centralAir + heating + livingArea + 
+    bathrooms + rooms, data = data.cleaned)
+
+drop_results <- drop1(model.reduced, test = "F")
+# Get coefficient values and variable names, excluding "<none>"
+coef_data <- coef(model.reduced)
+var_names <- row.names(drop_results)[-1]
+
+# Create data frame
+table_data <- data.frame(
+  Variable = gsub("^[a-zA-Z\\.]+\\.", "", var_names),  
+  Coefficient = sapply(var_names, function(x) {
+    coef <- coef_data[grep(paste0("^", x, "$"), names(coef_data))[1]]
+    if(is.na(coef)) return(NA)
+    round(coef, 6)
+  }),
+  Mean = sapply(var_names, function(x) {
+    if (x %in% names(data.cleaned)) {
+      round(mean(data.cleaned[[x]], na.rm = TRUE), 2)
+    } else {
+      NA
+    }
+  }),
+  AIC = round(drop_results$AIC[-1], 2),
+  Significance = ifelse(drop_results$`Pr(>F)`[-1] < 0.001, "***",
+                 ifelse(drop_results$`Pr(>F)`[-1] < 0.01, "**",
+                 ifelse(drop_results$`Pr(>F)`[-1] < 0.05, "*", ""))),
+  AIC_Change = round(drop_results$AIC[-1] - drop_results$AIC[1], 2)
+) %>%
+  arrange(AIC_Change)
+
+model.final = lm(formula = price ~ lotSize + age + landValue + 
+    newConstruction + heating + livingArea + 
+    bathrooms, data = data.cleaned)
+```
+
+## Introduction
+
+In recent years, housing prices have become a focal point of public
+concern and scholarly research, influenced by numerous factors such as
+property characteristics and geographic location. Understanding the
+determinants of housing prices is crucial for both developers and
+buyers.
+
+This study employs a **multiple linear regression** analysis to explore
+the impact of various housing characteristics on prices. The primary
+objective is to identify the key factors of housing prices and quantify
+their influence. By building a multiple regression model, this research
+seeks to provide an accurate **prediction** of real-world housing
+prices. We aim to provide actionable insights for the public, helping
+them adapt to market trends effectively.
+
+## Data Description
+
+This study utilizes a dataset from the [Saratoga Housing
+Data](https://rdrr.io/cran/mosaicData/man/SaratogaHouses.html) by
+\cite{deveaux2006saratoga}, consisting of 1,734 observations and 15
+dependent variables. The dataset was randomly sampled to ensure a
+representative distribution of housing prices and property
+characteristics for the Saratoga region in New York.
+
+Variables are renamed and interpreted initially ([Variable
+Explaination]). It is important to note that, as the data is sourced
+from a single region, this may limit the model’s applicability,
+potentially constraining its performance in other areas. Therefore,
+although the model developed in this study effectively captures housing
+price variations in Saratoga, further data expansion may be necessary to
+enhance its generalizability for broader applicability.
+
+# Model Building
+
+## Exploratory Data Analysis
+
+The price distribution of the dataset exhibits a right-skewed pattern,
+with most property prices falling below the mean (\$211,500). This
+indicates the presence of some outliers with extremely high prices,
+likely influenced by unique characteristics such as large lot sizes and
+waterfront locations. The right-skewed distribution can cause the model
+to focus excessively on high-priced properties during fitting, reducing
+the accuracy of predictions for average properties. Given the skewness
+and the presence of these high-value outliers, we considered applying a
+log transformation to normalize the distribution for regression
+analysis.
+
+#### Correlation Analysis
+
+Initial multicollinearity assessment using the `alias()` function
+revealed perfect correlation between `heatingNone` and certain `fuel`
+types, leading to the removal of the redundant variable. Further
+analysis using `Variance Inflation Factors` ([VIF]) showed moderate
+correlation for `livingArea` (VIF = 4.17), but within acceptable limits.
+These checks confirmed that remaining correlations among predictors
+would not significantly impact model performance.
+
+## Preprocessing
+
+#### Log-Transformation
+
+To address data skewness, we applied a log transformation to the `price`
+variable. This transformation effectively normalized the right-skewed
+distribution of housing prices, reducing the disproportionate influence
+of high-value properties. The resulting distribution showed improved
+symmetry and centrality, enabling the model to better capture price
+patterns in the mainstream housing market.
+
+#### Outlier Removal using Cook's Distance
+
+Following the log transformation, we addressed remaining outliers using
+`Cook's Distance` method (@cooksD), which measures each observation's
+influence on the regression model. This method provides a more
+comprehensive assessment of outlier impact compared to simple residual
+analysis, as it considers each point's effect on regression
+coefficients. Data points exceeding the established Cook's Distance
+threshold were removed, resulting in a more normalized distribution and
+improved model stability.
+
+```{r distri_processed, echo=FALSE,fig.height=2, fig.width=4, fig.cap="Price Distribution", message=FALSE, warning=FALSE}
+grid.arrange(distribution.original, distribution.processed, ncol = 2)
+```
+
+## Model Selection
+
+Starting with a comprehensive model incorporating all variables, we
+employed a systematic approach to variable selection. The
+`Akaike Information Criterion` (AIC) with backward selection was
+initially applied to balance model fit and complexity.
+
+Further refinement through `p-value` analysis led to the removal of
+insignificant predictors (e.g., `pctCollege`, p \> 0.05), while
+retaining the `heating` factor due to its significant variations. Final
+model optimization using `drop1()` function revealed minimal `AIC`
+changes for `rooms`, `centralAir`, and `waterfront`, justifying their
+removal without compromising predictive power. (Stats: [Variable
+Reduction])
+
+#### Final Model
+
+The `lotSize`, `age`, `landValue`, `newConstruction`, `heating`,
+`livingArea`, and `bathrooms` are the significant variables in the final
+model, with an adjusted R-squared of 0.6897.
+
+## Diagnosis
+
+Diagnostic analysis of the final model revealed satisfactory residual
+behavior. The **residual plot** demonstrated random distribution around
+zero, though with a slight curve at higher predicted values, suggesting
+some nonlinear patterns in the data. The **Q-Q plot** indicated
+approximately normal distribution of residuals, with minor deviations at
+the extremes. These slight departures from model assumptions do not
+significantly impact the model's reliability. Overall, the model
+achieves a good balance between interpretability and predictive
+accuracy, confirmed by diagnostic tests.
+
+In our model, we assume that housing prices are **independent** from
+each other given the attributes such as age, size, and the number of
+rooms. We tested the independence assumption by examining the residual
+plot, which shows no clear pattern, indicating residuals are randomly
+distributed.
+
+```{r disgnosis, fig.pos="h", fig.cap="Assumption Diagnosis" ,fig.height=1.5, fig.width=3.2, message=FALSE, warning=FALSE, echo=FALSE}
+assumption_plots(model.final)
+```
+
+# Results
+
+```{r include=FALSE}
+#Cross-validation 10folds
+set.seed(2002)
+ctrl <- trainControl(method = "cv", number = 10)
+model.final.cv = train(price ~ lotSize + age + landValue + 
+    newConstruction + heating + livingArea + 
+    bathrooms, data = data.cleaned,
+                        method = "lm",
+                        trControl = ctrl)
+model_metrics <- data.frame(
+ Model = "Final Model",
+ R_squared = max(model.final.cv$results$Rsquared),
+ RMSE = min(model.final.cv$results$RMSE),
+ MAE = min(model.final.cv$results$MAE)
+)
+# Make predictions and calculate coverage rate
+predictions <- predict(model.final, newdata = data.cleaned, interval = "prediction", level = 0.9)
+plot_data <- data.frame(
+  actual = data.cleaned$price,
+  predicted = predictions[, "fit"],
+  lower = predictions[, "lwr"],
+  upper = predictions[, "upr"]
+)
+coverage <- mean(plot_data$actual >= plot_data$lower & plot_data$actual <= plot_data$upper)
+
+# Create plot
+pred.plot <- ggplot(plot_data, aes(x = actual, y = predicted)) +
+  geom_point(alpha = 0.8, color = "blue",size=0.4) +
+  geom_abline(slope = 1, intercept = 0, color = "red", linetype = "dashed") +
+  geom_errorbar(aes(ymin = lower, ymax = upper), alpha = 0.2, color = "purple") +
+  labs(x = "Actual Values (log scale)",
+       y = "Predicted Values (log scale)") +
+  theme_minimal() +
+    theme(
+    plot.title = element_text(size = 6, hjust = 0.5, color = color.text),
+    axis.title = element_text(size = 6, color = color.text),
+    axis.text = element_text(size = 5, color = color.text),
+    panel.grid.major = element_line(color = "gray90"),
+    panel.grid.minor = element_line(color = "gray95"),
+    plot.background = element_rect(fill = "white", color = NA),
+    panel.background = element_rect(fill = "white", color = NA)
+  )
+
+# Update metrics table with coverage rate
+model_metrics$Coverage <- coverage
+
+
+```
+
+## Model Summary
+
+Our final model was constructed through a systematic process of **data
+cleaning**, **transformation**, and thoughtful **model selection**. We
+applied a logarithmic transformation to the dependent variable `price`
+to meet the assumptions of linear regression, involving the removal of
+outliers and minimization of multicollinearity among variables.
+Importantly, the assumptions of independence, linearity,
+homoscedasticity, and normality were largely satisfied.
+
+```{=tex}
+\begin{equation}
+  \begin{aligned}
+\log(\text{price}) = & 11.23 + 0.0606 \times \text{lotSize} - 0.00162 \times \text{age} \\
+                     & + 0.00000378 \times \text{landValue} - 0.1947 \times \text{newConstruction} \\
+                     & + 0.0769 \times \text{heatingHotAir} + 0.0237 \times \text{heatingHotWater} \\
+                     & - 0.385 \times \text{heatingNone} + 0.000330 \times \text{livingArea} \\
+                     & + 0.1059 \times \text{bathrooms}
+       \label{eqn:model} 
+  \end{aligned}
+\end{equation}
+```
+## Interpretation of Coefficient
+
+The model revealed several significant factors influencing housing
+prices, with some of the most important being:
+
+Lot size (0.0606) and living area (0.0003) coefficients both indicate
+positive contributions to house value. While living area's coefficient
+appears small, its cumulative effect is substantial given the wide range
+of values, reflecting the premium buyers place on spacious properties
+(@iman2024housing).
+
+Each additional bathroom increases the log price by 0.1059
+(approximately 11.17% in actual price). Notably, new construction's
+negative coefficient (-0.1947) suggests potential market oversupply or
+shifting preferences toward established neighborhoods
+(@Ramli2020Oversupply).
+
+```{r perf.metrics,echo=FALSE}
+# Create formatted table
+metrics_table <- model_metrics %>%
+  kbl(align = "c", 
+      caption = "Performance Metrics",
+      booktabs = TRUE) %>% #This keeps table here
+  kable_styling(latex_options = c("striped", "hold_position")) %>%
+  row_spec(0, bold = TRUE, color = "white", background = color.navy)
+metrics_table
+```
+
+## Performance
+
+The performance metrics are derived from a 10-fold cross-validation
+conducted on the cleaned dataset.
+
+The model explains approximately 69% of housing price variance, as
+indicated by the adjusted R-squared of 0.6898. On the logarithmic scale,
+the model achieves an RMSE of 0.225 and MAE of 0.182, interpreting to
+multiplicative errors of 25% and 20% respectively on the original price
+scale. The difference between these metrics suggests some heterogeneity
+in prediction errors, with larger errors occurring in certain price
+ranges.
+
+Using 90% prediction intervals ([Prediction Coverage Plot]), our model
+achieved a coverage rate of 91.23%, indicating slightly conservative but
+reliable predictions. This accuracy level provides a solid foundation
+for real estate decision-making, effectively balancing precision with
+reliability.
+
+## Conclusion
+
+The analysis identified `lot size`, `living area`, and `bathrooms` as
+key price determinants, reflecting market preferences for **spacious
+homes**. Surprisingly, `waterfront` properties, initially presumed
+significant, were excluded from the final model due to *statistical
+insignificance*. This finding, combined with observed variability in
+high-price properties from both raw data and residual analysis, suggests
+that luxury features might require specialized modeling approaches.
+
+The negative coefficient for `new construction` (-0.1947) indicates
+potential market oversupply or shifting buyer preferences, highlighting
+the importance of careful market analysis in development planning. These
+findings emphasize how local market characteristics and property
+segments can significantly influence pricing patterns, suggesting the
+potential value of segment-specific modeling approaches.
+
+## Discussion
+
+Despite strong performance, the model faces several limitations. Being
+based on single-region data limits its generalizability to different
+market regions. Data availability concerns, particularly for variables
+like `land value` and `living area`, may affect practical
+implementation. Furthermore, the model's effectiveness for luxury
+properties is limited due to outlier removal in the initial data
+processing, particularly affecting high-value waterfront properties.
+
+Future improvements could include multi-regional data collection to
+enhance generalizability, and incorporation of *interaction terms*
+(e.g., living area × age) to capture complex relationships. For luxury
+market segments, developing specialized models with focused high-value
+property data would be beneficial. Advanced techniques such as
+non-linear regression could better handle price range variations and
+improve model flexibility.
+
+\newpage
+
+# Appendix
+
+### Variable Explaination
+
+Renamed and categorized
+
+```{r variablle_dict, message=FALSE, warning=FALSE, echo=FALSE}
+# Content for variable dictionary
+variable_explanation <- data.frame(
+  Original = c("Price", "Lot.Size", "Waterfront", "Age", "Land.Value", 
+                    "New.Construct", "Central.Air", "Fule.Type", "Heat.Type", "Sewer.Type", 
+                    "Living.Area", "Pct.College", "Bedrooms", "Fireplaces", 
+                    "Bathrooms", "Rooms"),
+  Renamed = c("price", "lotSize", "waterfront", "age", "landValue", 
+               "newConstruction", "centralAir","fuel", "heating", "sewer", 
+               "livingArea", "pctCollege", "bedrooms", "fireplaces", 
+               "bathrooms", "rooms"),
+  Type = c("num", "num", "binary", "num", "num", 
+           "binary", "binary","factor", "factor", "factor", 
+           "num", "num", "num", "num", 
+           "num", "num"),
+  Description = c("House price ($)", "Lot size (acres)", "Waterfront property", 
+                  "House age (years)", "Land value ($)", "New construction", 
+                  "Central air conditioning","Fuel used for heating",
+                  "Heating system type", "Sewer system type", 
+                  "Living area (sq ft)", "% college graduates in neighborhood", 
+                  "Number of bedrooms", "Number of fireplaces", 
+                  "Number of bathrooms", "Total number of rooms")
+)
+
+var_table <- variable_explanation %>%
+  kbl(caption = "Variable Dictionary",
+      align = c("l", "l", "c", "l")) %>%
+  kable_styling(full_width = FALSE, font_size = 6,
+                latex_options = c("striped", "hold_position")) %>%
+  column_spec(1, width = "1.5cm", bold = TRUE) %>%
+  column_spec(2, width = "1.6cm", color = color.navy) %>%
+  column_spec(3, width = "0.8cm", italic = TRUE) %>%
+  column_spec(4, width = "2.5cm") %>%
+  row_spec(0, bold = TRUE, color = "white", background = color.navy)
+
+var_table
+```
+
+### VIF
+
+-   On full model without complete collinearity.
+-   VIF values \< 5: No severe multicollinearity detected.
+-   Highest VIF: `livingArea` (4.17), indicating [moderate]{.blue}
+    correlation.
+
+```{r echo=FALSE}
+vif(full.model)
+```
+
+### Variable Reduction
+
+Using `p-value > 0.05`:
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+#| label: sec:pvalue-analysis
+insig.p.table <- insignificant_vars %>%
+  kbl(caption = "Variables with p-value > 0.05", col.names = c("Variable", "Estimate", "Std. Error", "t-value", "p-value"),
+      align = "c") %>%
+  kable_styling(full_width = TRUE, font_size = 6,
+                latex_options = c("striped", "hold_position")) %>%
+  column_spec(1, width = "25%") %>%
+  column_spec(2, width = "30%") %>%
+  column_spec(3, width = "15%") %>%
+  column_spec(4, width = "15%") %>%
+  column_spec(5, width = "15%") %>%
+  row_spec(0, bold = TRUE, color = "#1C5F9E")
+
+insig.p.table
+```
+
+\newpage
+
+### Variable Reduction
+
+By least `AIC` change:
+
+```{r echo=FALSE}
+aic_table <- table_data %>%
+  kbl(caption = "Ranked by Less AIC Change", 
+      col.names = c("Variable", "Coefficient", "Mean", "AIC", "Signif.", "AIC Change"),
+      align = c("l", "r", "r", "r", "c", "r"),  
+      digits = c(0, 6, 2, 2, 0, 2),
+      escape = TRUE,  
+      booktabs = TRUE,
+      row.names = FALSE) %>%  
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 6) %>%  
+  column_spec(1:6, width = "1cm") %>%  
+  row_spec(0, bold = TRUE, color = "white", background = "#1C5F9E") %>%
+  row_spec(1:3, bold = TRUE, color = "red", background = "#E6F3FF")
+aic_table
+```
+
+### Prediction Coverage Plot
+
+Using `prediction interval` = 0.9
+
+```{r prediction.plot, fig.pos="h", fig.height=2, fig.cap="Prediction coverage with 90% Prediction Intervals",echo=FALSE}
+print(pred.plot)
+```

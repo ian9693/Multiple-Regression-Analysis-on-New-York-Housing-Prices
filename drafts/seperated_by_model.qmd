@@ -1,0 +1,99 @@
+---
+title: "Three-step Multiple Regression model on Housing Price"
+date: "`r Sys.Date()`"
+author: "470035270"
+format: 
+  html: 
+    embed-resources: true # Creates a single HTML file as output
+    code-fold: true # Code folding; allows you to show/hide code chunks
+    code-tools: true # Includes a menu to download the code file 
+    # code-tools are particularly important if you use inline R to 
+    # improve the reproducibility of your report
+table-of-contents: true # (Optional) Creates a table of contents
+number-sections: true # (Optional) Puts numbers next to heading/subheadings
+execute:
+  warning: false
+---
+
+```{r}
+library("gridExtra")
+```
+
+```{r}
+
+base.model = lm(price ~ lotSize + waterfront + age + landValue + 
+    newConstruction + centralAir + heating + livingArea + bedrooms + 
+    bathrooms + rooms, data = data.1, subset = keep)
+
+# 1. 使用模型进行预测
+predictions <- predict(base.model, newdata = data.1)
+
+# 2. 计算残差
+residuals <- data.1$price - predictions
+
+# 3. 设定阈值（这里使用标准差的1.5倍作为例子）
+threshold <- 1.5 * sd(residuals)
+
+# 4. 判断定价情况
+data.1$pricing_status <- ifelse(residuals > threshold, "Overpriced",
+                                ifelse(residuals < -threshold, "Underpriced", "Fairly priced"))
+
+# 5. 创建一个包含结果的数据框
+result_df <- data.frame(
+  actual_price = data.1$price,
+  predicted_price = predictions,
+  residual = residuals,
+  pricing_status = data.1$pricing_status
+)
+
+
+```
+
+```{r}
+# 创建散点图
+ggplot(result_df, aes(x = predicted_price, y = actual_price, color = pricing_status)) +
+  geom_point(alpha = 0.6) +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray") +
+  scale_color_manual(values = c("Overpriced" = "red", "Underpriced" = "blue", "Fairly priced" = "green")) +
+  labs(title = "实际价格 vs 预测价格",
+       x = "预测价格",
+       y = "实际价格",
+       color = "定价状态") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+# 保存图表（可选）
+# ggsave("price_analysis_plot.png", width = 10, height = 8)
+
+# 创建箱线图来比较不同定价状态的残差分布
+ggplot(result_df, aes(x = pricing_status, y = residual, fill = pricing_status)) +
+  geom_boxplot() +
+  scale_fill_manual(values = c("Overpriced" = "red", "Underpriced" = "blue", "Fairly priced" = "green")) +
+  labs(title = "不同定价状态的残差分布",
+       x = "定价状态",
+       y = "残差",
+       fill = "定价状态") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+```{r}
+data.normal <- subset(data.1, pricing_status == "Fairly priced")
+data.normal <- data.normal[,-16]
+data.over <- subset(data.1, pricing_status == "Overpriced")
+data.over <- data.over[,-16]
+data.under <- subset(data.1, pricing_status == "Underpriced")
+data.under <- data.under[,-16]
+
+fullmodel.normal <- lm(price ~ ., data = data.normal)
+fullmodel.over <- lm(log(price) ~.,data = data.over)
+fullmodel.under <- lm(log(price) ~., data = data.under)
+
+aic.normal = step(fullmodel.normal, direction = "backward", trace = 0)
+aic.over =step(fullmodel.over, direction = "backward", trace = 0)
+aic.under =step(fullmodel.under, direction = "backward", trace = 0)
+
+diagnostics(aic.normal)
+diagnostics(aic.over)
+diagnostics(aic.under)
+```

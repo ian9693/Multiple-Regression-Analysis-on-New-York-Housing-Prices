@@ -1,0 +1,501 @@
+\documentclass[letterpaper,9pt,twocolumn,twoside,]{pinp}
+
+%% Some pieces required from the pandoc template
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+
+% Use the lineno option to display guide line numbers if required.
+% Note that the use of elements such as single-column equations
+% may affect the guide line number alignment.
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+
+% pinp change: the geometry package layout settings need to be set here, not in pinp.cls
+\geometry{layoutsize={0.95588\paperwidth,0.98864\paperheight},%
+  layouthoffset=0.02206\paperwidth, layoutvoffset=0.00568\paperheight}
+
+\definecolor{pinpblue}{HTML}{185FAF}  % imagecolorpicker on blue for new R logo
+\definecolor{pnasbluetext}{RGB}{101,0,0} %
+
+
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{wrapfig}
+\usepackage{float}
+\usepackage{colortbl}
+\usepackage{pdflscape}
+\usepackage{tabu}
+\usepackage{threeparttable}
+\usepackage{threeparttablex}
+\usepackage[normalem]{ulem}
+\usepackage{makecell}
+\usepackage{xcolor}
+
+\title{Multiple Regression Analysis: Predicting Housing Prices}
+
+\author[a]{Vicii Sun}
+\author[a]{Ian Kim}
+\author[a]{Yuhan Cheng}
+\author[a]{Cheng Jin}
+
+  \affil[a]{L15G03,DATA2002, The University of Sydney, Sydney, NSW,
+Australia}
+
+\setcounter{secnumdepth}{0}
+
+% Please give the surname of the lead author for the running footer
+\leadauthor{}
+
+% Keywords are not mandatory, but authors are strongly encouraged to provide them. If provided, please include two to five keywords, separated by the pipe symbol, e.g:
+ \keywords{  Multiple Linear Regression |  Housing Market |  House
+Price |  Prediction Model  }  
+
+\begin{abstract}
+This study aims to predict housing prices using a multiple regression
+model. The primary objectives are to identify key factors influencing
+housing prices and assess their impact. The model building process
+involved EDA, preprocessing, assumption diagnosis, both automatic and
+manual model selection, and perfermance evaluation. The findings reveal
+that \texttt{lot\ size}, \texttt{living\ area}, and the number of
+\texttt{bathrooms} have significant positive impacts on housing prices,
+while \texttt{new\ construction} surprisingly shows a negative
+correlation.
+\end{abstract}
+
+\dates{This version was compiled on \today} 
+
+
+% initially we use doi so keep for backwards compatibility
+% new name is doi_footer
+\doifooter{\url{https://github.sydney.edu.au/hsun3103/L15G03}}
+
+\pinpfootercontents{Multiple Regression Analysis: Predicting Housing
+Prices}
+
+\begin{document}
+
+% Optional adjustment to line up main text (after abstract) of first page with line numbers, when using both lineno and twocolumn options.
+% You should only change this length when you've finalised the article contents.
+\verticaladjustment{-2pt}
+
+\maketitle
+\thispagestyle{firststyle}
+\ifthenelse{\boolean{shortarticle}}{\ifthenelse{\boolean{singlecolumn}}{\abscontentformatted}{\abscontent}}{}
+
+% If your first paragraph (i.e. with the \dropcap) contains a list environment (quote, quotation, theorem, definition, enumerate, itemize...), the line after the list may have some extra indentation. If this is the case, add \parshape=0 to the end of the list environment.
+
+
+\subsection{Introduction}\label{introduction}
+
+In recent years, housing prices have become a focal point of public
+concern and scholarly research, influenced by numerous factors such as
+property characteristics and geographic location. Understanding the
+determinants of housing prices is crucial for both developers and
+buyers.
+
+This study employs a \textbf{multiple linear regression} analysis to
+explore the impact of various housing characteristics on prices. The
+primary objective is to identify the key factors of housing prices and
+quantify their influence. By building a multiple regression model, this
+research seeks to provide an accurate \textbf{prediction} of real-world
+housing prices. We aim to provide actionable insights for the public,
+helping them adapt to market trends effectively.
+
+\subsection{Data Description}\label{data-description}
+
+This study utilizes a dataset from the
+\href{https://rdrr.io/cran/mosaicData/man/SaratogaHouses.html}{Saratoga
+Housing Data} by \cite{deveaux2006saratoga}, consisting of 1,734
+observations and 15 dependent variables. The dataset was randomly
+sampled to ensure a representative distribution of housing prices and
+property characteristics for the Saratoga region in New York.
+
+Variables are renamed and interpreted initially
+(\hyperref[variable-explaination]{Variable Explaination}). It is
+important to note that, as the data is sourced from a single region,
+this may limit the model's applicability, potentially constraining its
+performance in other areas. Therefore, although the model developed in
+this study effectively captures housing price variations in Saratoga,
+further data expansion may be necessary to enhance its generalizability
+for broader applicability.
+
+\section{Model Building}\label{model-building}
+
+\subsection{Exploratory Data Analysis}\label{exploratory-data-analysis}
+
+The price distribution of the dataset exhibits a right-skewed pattern,
+with most property prices falling below the mean (\$211,500). This
+indicates the presence of some outliers with extremely high prices,
+likely influenced by unique characteristics such as large lot sizes and
+waterfront locations. The right-skewed distribution can cause the model
+to focus excessively on high-priced properties during fitting, reducing
+the accuracy of predictions for average properties. Given the skewness
+and the presence of these high-value outliers, we considered applying a
+log transformation to normalize the distribution for regression
+analysis.
+
+\paragraph{Correlation Analysis}\label{correlation-analysis}
+
+Initial multicollinearity assessment using the \texttt{alias()} function
+revealed perfect correlation between \texttt{heatingNone} and certain
+\texttt{fuel} types, leading to the removal of the redundant variable.
+Further analysis using \texttt{Variance\ Inflation\ Factors}
+(\hyperref[vif]{VIF}) showed moderate correlation for
+\texttt{livingArea} (VIF = 4.17), but within acceptable limits. These
+checks confirmed that remaining correlations among predictors would not
+significantly impact model performance.
+
+\subsection{Preprocessing}\label{preprocessing}
+
+\paragraph{Log-Transformation}\label{log-transformation}
+
+To address data skewness, we applied a log transformation to the
+\texttt{price} variable. This transformation effectively normalized the
+right-skewed distribution of housing prices, reducing the
+disproportionate influence of high-value properties. The resulting
+distribution showed improved symmetry and centrality, enabling the model
+to better capture price patterns in the mainstream housing market.
+
+\paragraph{Outlier Removal using Cook's
+Distance}\label{outlier-removal-using-cooks-distance}
+
+Following the log transformation, we addressed remaining outliers using
+\texttt{Cook\textquotesingle{}s\ Distance} method (\citet{cooksD}),
+which measures each observation's influence on the regression model.
+This method provides a more comprehensive assessment of outlier impact
+compared to simple residual analysis, as it considers each point's
+effect on regression coefficients. Data points exceeding the established
+Cook's Distance threshold were removed, resulting in a more normalized
+distribution and improved model stability.
+
+\begin{figure}
+
+{\centering \includegraphics{Report_files/figure-latex/distri_processed-1} 
+
+}
+
+\caption{Price Distribution}\label{fig:distri_processed}
+\end{figure}
+
+\subsection{Model Selection}\label{model-selection}
+
+Starting with a comprehensive model incorporating all variables, we
+employed a systematic approach to variable selection. The
+\texttt{Akaike\ Information\ Criterion} (AIC) with backward selection
+was initially applied to balance model fit and complexity.
+
+Further refinement through \texttt{p-value} analysis led to the removal
+of insignificant predictors (e.g., \texttt{pctCollege}, p \textgreater{}
+0.05), while retaining the \texttt{heating} factor due to its
+significant variations. Final model optimization using \texttt{drop1()}
+function revealed minimal \texttt{AIC} changes for \texttt{rooms},
+\texttt{centralAir}, and \texttt{waterfront}, justifying their removal
+without compromising predictive power. (Stats:
+\hyperref[variable-reduction]{Variable Reduction})
+
+\paragraph{Final Model}\label{final-model}
+
+The \texttt{lotSize}, \texttt{age}, \texttt{landValue},
+\texttt{newConstruction}, \texttt{heating}, \texttt{livingArea}, and
+\texttt{bathrooms} are the significant variables in the final model,
+with an adjusted R-squared of 0.6897.
+
+\subsection{Diagnosis}\label{diagnosis}
+
+Diagnostic analysis of the final model revealed satisfactory residual
+behavior. The \textbf{residual plot} demonstrated random distribution
+around zero, though with a slight curve at higher predicted values,
+suggesting some nonlinear patterns in the data. The \textbf{Q-Q plot}
+indicated approximately normal distribution of residuals, with minor
+deviations at the extremes. These slight departures from model
+assumptions do not significantly impact the model's reliability.
+Overall, the model achieves a good balance between interpretability and
+predictive accuracy, confirmed by diagnostic tests.
+
+In our model, we assume that housing prices are \textbf{independent}
+from each other given the attributes such as age, size, and the number
+of rooms. We tested the independence assumption by examining the
+residual plot, which shows no clear pattern, indicating residuals are
+randomly distributed.
+
+\begin{figure}[h]
+
+{\centering \includegraphics{Report_files/figure-latex/disgnosis-1} 
+
+}
+
+\caption{Assumption Diagnosis}\label{fig:disgnosis}
+\end{figure}
+
+\section{Results}\label{results}
+
+\subsection{Model Summary}\label{model-summary}
+
+Our final model was constructed through a systematic process of
+\textbf{data cleaning}, \textbf{transformation}, and thoughtful
+\textbf{model selection}. We applied a logarithmic transformation to the
+dependent variable \texttt{price} to meet the assumptions of linear
+regression, involving the removal of outliers and minimization of
+multicollinearity among variables. Importantly, the assumptions of
+independence, linearity, homoscedasticity, and normality were largely
+satisfied.
+
+\begin{equation}
+  \begin{aligned}
+\log(\text{price}) = & 11.23 + 0.0606 \times \text{lotSize} - 0.00162 \times \text{age} \\
+                     & + 0.00000378 \times \text{landValue} - 0.1947 \times \text{newConstruction} \\
+                     & + 0.0769 \times \text{heatingHotAir} + 0.0237 \times \text{heatingHotWater} \\
+                     & - 0.385 \times \text{heatingNone} + 0.000330 \times \text{livingArea} \\
+                     & + 0.1059 \times \text{bathrooms}
+       \label{eqn:model} 
+  \end{aligned}
+\end{equation}
+
+\subsection{Interpretation of
+Coefficient}\label{interpretation-of-coefficient}
+
+The model revealed several significant factors influencing housing
+prices, with some of the most important being:
+
+Lot size (0.0606) and living area (0.0003) coefficients both indicate
+positive contributions to house value. While living area's coefficient
+appears small, its cumulative effect is substantial given the wide range
+of values, reflecting the premium buyers place on spacious properties
+(\citet{iman2024housing}).
+
+Each additional bathroom increases the log price by 0.1059
+(approximately 11.17\% in actual price). Notably, new construction's
+negative coefficient (-0.1947) suggests potential market oversupply or
+shifting preferences toward established neighborhoods
+(\citet{Ramli2020Oversupply}).
+
+\begin{table}[!h]
+\centering
+\caption{\label{tab:perf.metrics}Performance Metrics}
+\centering
+\begin{tabular}[t]{ccccc}
+\toprule
+\cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{Model}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{R\_squared}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{RMSE}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{MAE}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{Coverage}}}\\
+\midrule
+\cellcolor{gray!10}{Final Model} & \cellcolor{gray!10}{0.6897033} & \cellcolor{gray!10}{0.2253882} & \cellcolor{gray!10}{0.181922} & \cellcolor{gray!10}{0.9123337}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Performance}\label{performance}
+
+The performance metrics are derived from a 10-fold cross-validation
+conducted on the cleaned dataset.
+
+The model explains approximately 69\% of housing price variance, as
+indicated by the adjusted R-squared of 0.6898. On the logarithmic scale,
+the model achieves an RMSE of 0.225 and MAE of 0.182, interpreting to
+multiplicative errors of 25\% and 20\% respectively on the original
+price scale. The difference between these metrics suggests some
+heterogeneity in prediction errors, with larger errors occurring in
+certain price ranges.
+
+Using 90\% prediction intervals
+(\hyperref[prediction-coverage-plot]{Prediction Coverage Plot}), our
+model achieved a coverage rate of 91.23\%, indicating slightly
+conservative but reliable predictions. This accuracy level provides a
+solid foundation for real estate decision-making, effectively balancing
+precision with reliability.
+
+\subsection{Conclusion}\label{conclusion}
+
+The analysis identified \texttt{lot\ size}, \texttt{living\ area}, and
+\texttt{bathrooms} as key price determinants, reflecting market
+preferences for \textbf{spacious homes}. Surprisingly,
+\texttt{waterfront} properties, initially presumed significant, were
+excluded from the final model due to \emph{statistical insignificance}.
+This finding, combined with observed variability in high-price
+properties from both raw data and residual analysis, suggests that
+luxury features might require specialized modeling approaches.
+
+The negative coefficient for \texttt{new\ construction} (-0.1947)
+indicates potential market oversupply or shifting buyer preferences,
+highlighting the importance of careful market analysis in development
+planning. These findings emphasize how local market characteristics and
+property segments can significantly influence pricing patterns,
+suggesting the potential value of segment-specific modeling approaches.
+
+\subsection{Discussion}\label{discussion}
+
+Despite strong performance, the model faces several limitations. Being
+based on single-region data limits its generalizability to different
+market regions. Data availability concerns, particularly for variables
+like \texttt{land\ value} and \texttt{living\ area}, may affect
+practical implementation. Furthermore, the model's effectiveness for
+luxury properties is limited due to outlier removal in the initial data
+processing, particularly affecting high-value waterfront properties.
+
+Future improvements could include multi-regional data collection to
+enhance generalizability, and incorporation of \emph{interaction terms}
+(e.g., living area × age) to capture complex relationships. For luxury
+market segments, developing specialized models with focused high-value
+property data would be beneficial. Advanced techniques such as
+non-linear regression could better handle price range variations and
+improve model flexibility.
+
+\newpage
+
+\section{Appendix}\label{appendix}
+
+\subsubsection{Variable Explaination}\label{variable-explaination}
+
+Renamed and categorized
+
+\begin{table}[!h]
+\centering
+\caption{\label{tab:variablle_dict}Variable Dictionary}
+\centering
+\fontsize{6}{8}\selectfont
+\begin{tabular}[t]{>{\raggedright\arraybackslash}p{1.5cm}|>{\raggedright\arraybackslash}p{1.6cm}|>{\centering\arraybackslash}p{0.8cm}|>{\raggedright\arraybackslash}p{2.5cm}}
+\hline
+\cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{Original}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{Renamed}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{Type}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{Description}}}\\
+\hline
+\textbf{\cellcolor{gray!10}{Price}} & \textcolor[HTML]{1C5F9E}{\cellcolor{gray!10}{price}} & \em{\cellcolor{gray!10}{num}} & \cellcolor{gray!10}{House price (\$)}\\
+\hline
+\textbf{Lot.Size} & \textcolor[HTML]{1C5F9E}{lotSize} & \em{num} & Lot size (acres)\\
+\hline
+\textbf{\cellcolor{gray!10}{Waterfront}} & \textcolor[HTML]{1C5F9E}{\cellcolor{gray!10}{waterfront}} & \em{\cellcolor{gray!10}{binary}} & \cellcolor{gray!10}{Waterfront property}\\
+\hline
+\textbf{Age} & \textcolor[HTML]{1C5F9E}{age} & \em{num} & House age (years)\\
+\hline
+\textbf{\cellcolor{gray!10}{Land.Value}} & \textcolor[HTML]{1C5F9E}{\cellcolor{gray!10}{landValue}} & \em{\cellcolor{gray!10}{num}} & \cellcolor{gray!10}{Land value (\$)}\\
+\hline
+\textbf{New.Construct} & \textcolor[HTML]{1C5F9E}{newConstruction} & \em{binary} & New construction\\
+\hline
+\textbf{\cellcolor{gray!10}{Central.Air}} & \textcolor[HTML]{1C5F9E}{\cellcolor{gray!10}{centralAir}} & \em{\cellcolor{gray!10}{binary}} & \cellcolor{gray!10}{Central air conditioning}\\
+\hline
+\textbf{Fule.Type} & \textcolor[HTML]{1C5F9E}{fuel} & \em{factor} & Fuel used for heating\\
+\hline
+\textbf{\cellcolor{gray!10}{Heat.Type}} & \textcolor[HTML]{1C5F9E}{\cellcolor{gray!10}{heating}} & \em{\cellcolor{gray!10}{factor}} & \cellcolor{gray!10}{Heating system type}\\
+\hline
+\textbf{Sewer.Type} & \textcolor[HTML]{1C5F9E}{sewer} & \em{factor} & Sewer system type\\
+\hline
+\textbf{\cellcolor{gray!10}{Living.Area}} & \textcolor[HTML]{1C5F9E}{\cellcolor{gray!10}{livingArea}} & \em{\cellcolor{gray!10}{num}} & \cellcolor{gray!10}{Living area (sq ft)}\\
+\hline
+\textbf{Pct.College} & \textcolor[HTML]{1C5F9E}{pctCollege} & \em{num} & \% college graduates in neighborhood\\
+\hline
+\textbf{\cellcolor{gray!10}{Bedrooms}} & \textcolor[HTML]{1C5F9E}{\cellcolor{gray!10}{bedrooms}} & \em{\cellcolor{gray!10}{num}} & \cellcolor{gray!10}{Number of bedrooms}\\
+\hline
+\textbf{Fireplaces} & \textcolor[HTML]{1C5F9E}{fireplaces} & \em{num} & Number of fireplaces\\
+\hline
+\textbf{\cellcolor{gray!10}{Bathrooms}} & \textcolor[HTML]{1C5F9E}{\cellcolor{gray!10}{bathrooms}} & \em{\cellcolor{gray!10}{num}} & \cellcolor{gray!10}{Number of bathrooms}\\
+\hline
+\textbf{Rooms} & \textcolor[HTML]{1C5F9E}{rooms} & \em{num} & Total number of rooms\\
+\hline
+\end{tabular}
+\end{table}
+
+\subsubsection{VIF}\label{vif}
+
+\begin{itemize}
+\tightlist
+\item
+  On full model without complete collinearity.
+\item
+  VIF values \textless{} 5: No severe multicollinearity detected.
+\item
+  Highest VIF: \texttt{livingArea} (4.17), indicating {moderate}
+  correlation.
+\end{itemize}
+
+\begin{ShadedResult}
+\begin{verbatim}
+#                      GVIF Df GVIF^(1/(2*Df))
+#  lotSize         1.211252  1        1.100569
+#  waterfront      1.048512  1        1.023969
+#  age             1.478796  1        1.216057
+#  landValue       1.403459  1        1.184677
+#  newConstruction 1.213072  1        1.101395
+#  centralAir      1.433017  1        1.197087
+#  heating         1.518268  3        1.072074
+#  sewer           1.306760  2        1.069175
+#  livingArea      4.172232  1        2.042604
+#  pctCollege      1.238632  1        1.112938
+#  bedrooms        2.238853  1        1.496280
+#  fireplaces      1.405903  1        1.185708
+#  bathrooms       2.490035  1        1.577984
+#  rooms           2.534246  1        1.591932
+\end{verbatim}
+\end{ShadedResult}
+
+\subsubsection{Variable Reduction}\label{variable-reduction}
+
+Using \texttt{p-value\ \textgreater{}\ 0.05}:
+
+\begin{table}[!h]
+\centering
+\caption{\label{tab:sec:pvalue-analysis}Variables with p-value > 0.05}
+\centering
+\fontsize{6}{8}\selectfont
+\begin{tabu} to \linewidth {>{\raggedright}X>{\centering}X>{\centering}X>{\centering}X>{\centering}X>{\centering}X}
+\hline
+\textcolor[HTML]{1C5F9E}{\textbf{ }} & \textcolor[HTML]{1C5F9E}{\textbf{Variable}} & \textcolor[HTML]{1C5F9E}{\textbf{Estimate}} & \textcolor[HTML]{1C5F9E}{\textbf{Std. Error}} & \textcolor[HTML]{1C5F9E}{\textbf{t-value}} & \textcolor[HTML]{1C5F9E}{\textbf{p-value}}\\
+\hline
+\cellcolor{gray!10}{heatingHot Water} & \cellcolor{gray!10}{heatingHot Water} & \cellcolor{gray!10}{0.0273} & \cellcolor{gray!10}{0.0203} & \cellcolor{gray!10}{1.3452} & \cellcolor{gray!10}{0.1788}\\
+\hline
+pctCollege & pctCollege & 0.0009 & 0.0006 & 1.5315 & 0.1258\\
+\hline
+\end{tabu}
+\end{table}
+
+\newpage
+
+\subsubsection{Variable Reduction}\label{variable-reduction-1}
+
+By least \texttt{AIC} change:
+
+\begin{table}[!h]
+\centering
+\caption{\label{tab:unnamed-chunk-4}Ranked by Less AIC Change}
+\centering
+\fontsize{6}{8}\selectfont
+\begin{tabular}[t]{>{\raggedright\arraybackslash}p{1cm}>{\raggedleft\arraybackslash}p{1cm}>{\raggedleft\arraybackslash}p{1cm}>{\raggedleft\arraybackslash}p{1cm}>{\centering\arraybackslash}p{1cm}>{\raggedleft\arraybackslash}p{1cm}}
+\toprule
+\cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{Variable}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{Coefficient}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{Mean}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{AIC}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{Signif.}}} & \cellcolor[HTML]{1C5F9E}{\textcolor{white}{\textbf{AIC Change}}}\\
+\midrule
+\cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{rooms}}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{0.007800}}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{7.02}}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{-4938.27}}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{*}}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{2.96}}}}\\
+\cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{centralAir}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{0.041714}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{0.37}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{-4933.10}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{**}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{8.12}}}\\
+\cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{waterfront}}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{0.359409}}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{0.00}}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{-4932.93}}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{**}}}} & \cellcolor[HTML]{E6F3FF}{\textcolor{red}{\textbf{\cellcolor{gray!10}{8.30}}}}\\
+heating & NA & NA & -4916.17 & *** & 25.06\\
+\cellcolor{gray!10}{lotSize} & \cellcolor{gray!10}{0.061435} & \cellcolor{gray!10}{0.47} & \cellcolor{gray!10}{-4906.76} & \cellcolor{gray!10}{***} & \cellcolor{gray!10}{34.46}\\
+\addlinespace
+age & -0.001558 & 26.89 & -4901.33 & *** & 39.89\\
+\cellcolor{gray!10}{newConstruction} & \cellcolor{gray!10}{-0.184009} & \cellcolor{gray!10}{0.05} & \cellcolor{gray!10}{-4900.86} & \cellcolor{gray!10}{***} & \cellcolor{gray!10}{40.36}\\
+bathrooms & 0.098456 & 1.90 & -4888.28 & *** & 52.94\\
+\cellcolor{gray!10}{livingArea} & \cellcolor{gray!10}{0.000306} & \cellcolor{gray!10}{1746.74} & \cellcolor{gray!10}{-4659.72} & \cellcolor{gray!10}{***} & \cellcolor{gray!10}{281.51}\\
+landValue & 0.000004 & 33072.68 & -4632.70 & *** & 308.53\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Prediction Coverage Plot}\label{prediction-coverage-plot}
+
+Using \texttt{prediction\ interval} = 0.9
+
+\begin{figure}[h]
+
+{\centering \includegraphics{Report_files/figure-latex/prediction.plot-1} 
+
+}
+
+\caption{Prediction coverage with 90\% Prediction Intervals}\label{fig:prediction.plot}
+\end{figure}
+
+%\showmatmethods
+
+\pnasbreak 
+
+\bibliography{pinp}
+\bibliographystyle{jss}
+
+
+
+\end{document}

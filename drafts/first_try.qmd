@@ -1,0 +1,114 @@
+---
+title: "housing_price"
+date: "`r Sys.Date()`"
+author: "470035270"
+format: 
+  html: 
+    embed-resources: true # Creates a single HTML file as output
+    code-fold: true # Code folding; allows you to show/hide code chunks
+    code-tools: true # Includes a menu to download the code file 
+    # code-tools are particularly important if you use inline R to 
+    # improve the reproducibility of your report
+table-of-contents: true # (Optional) Creates a table of contents
+number-sections: true # (Optional) Puts numbers next to heading/subheadings
+execute:
+  warning: false
+---
+
+```{r}
+library(tidyverse)
+library(readr)
+library(car)
+library(MASS)
+```
+
+```{r}
+raw = read_tsv("housing-prices-ge19.txt")
+raw$Fuel.Type <- as.factor(raw$Fuel.Type)
+raw$Heat.Type <- as.factor(raw$Heat.Type)
+raw$Sewer.Type <- as.factor(raw$Sewer.Type)
+ggplot(raw, aes(x = Price)) +
+  geom_histogram(aes(y = ..count..), bins = 30, fill = "skyblue", color = "black", alpha = 0.5) +
+  labs(title = "Histogram of House Prices", x = "Price", y = "Count") +
+  scale_x_continuous(labels = scales::label_number(scale = 1e-3, suffix = "K"))
+```
+
+```{r}
+variables <- colnames(raw[,-17])
+data.raw <- raw[,-17]
+set.seed(2002)
+
+train_labels <- sample(1:nrow(data.raw), size = 0.9 * nrow(data.raw))
+
+train.data <- data.raw[train_labels,]
+test.data <- data.raw[-train_labels,]
+```
+
+```{r}
+col_continuous = c("Price", "Lot.Size", "Age", "Land.Value", "Living.Area", "Pct.College", 
+              "Bedrooms", "Fireplaces", "Bathrooms", "Rooms")
+col_categorical <- setdiff(variables, col_continuous)
+col_categorical
+house_continuous = subset(data.raw, select = col_continuous)
+pairs(house_continuous, col = "dodgerblue")
+```
+
+### Try a model with raw data (no pre processing)
+
+```{r}
+price_additive = lm(Price ~., data = data.raw)
+
+# Check for multicollinearity
+alias(price_additive)
+
+data.modified <- raw
+
+# Fule.Type
+data.modified$Fuel.Type <- relevel(data.modified$Fuel.Type, ref= "Gas")
+data.modified$Fuel.Type <- droplevels(data.modified$Fuel.Type)
+
+#  Heat.Type
+data.modified$Heat.Type <- factor(ifelse(data.modified$Heat.Type %in% c("Hot Air", "Hot Water"), "Hot", as.character(data.modified$Heat.Type)))
+
+#  Sewer.Type
+data.modified$IsPublicSewer <- as.numeric(data.modified$Sewer.Type == "Public")
+
+model.modified <- lm(Price ~Lot.Size + Waterfront + Age + Land.Value + New.Construct + 
+                Central.Air + Fuel.Type + Heat.Type + IsPublicSewer + Living.Area + 
+                Pct.College + Bedrooms + Fireplaces + Bathrooms + Rooms, 
+                data = data.modified)
+
+alias(model.modified)
+
+summary(model.modified)
+cor(model.matrix(model.modified)[,-1])
+
+
+vif(model.modified)
+```
+
+```{r}
+modified_model <- lm(Price ~ Lot.Size + Waterfront + Age + Land.Value + New.Construct + 
+                     Central.Air + Fuel.Type + IsPublicSewer + Living.Area + 
+                     Pct.College + Fireplaces, data = data.modified)
+
+vif(modified_model)
+
+step.model <- stepAIC(modified_model, direction = "backward")
+step.model$anova
+```
+
+what's left:
+
+Price \~ Lot.Size, Waterfront, Age, Land.Value, New.Construct, Central.Air, Living.Area,
+
+```{r}
+log.model <- lm(log(Price) ~ Lot.Size + Waterfront + Age + Land.Value + New.Construct + 
+                     Central.Air + Living.Area, data = data.modified)
+
+summary(modified_model)
+summary(step.model)
+summary(log.model)
+```
+
+\

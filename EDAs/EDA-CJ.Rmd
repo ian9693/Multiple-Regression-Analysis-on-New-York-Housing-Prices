@@ -1,0 +1,149 @@
+---
+title: "Exploratory Data Analysis: Housing Prices in New York"
+author: "Your Name"
+date: "`r Sys.Date()`"
+output: 
+  word_document:
+    fig_caption: yes
+    df_print: kable
+    fig_width: 6
+    fig_height: 4
+---
+
+```{r}
+# 加载必要的库
+library(tidyverse)
+theme_set(theme_bw())
+
+# 读取数据（假设数据是用tab分隔符）
+file_path <- "/Users/macbook/Desktop/2002/L15G03-Group-Project/housing-prices-ge19.txt"
+housing_data <- read_delim(file_path, delim = "\t")
+# 如果数据是用其他分隔符，比如逗号，替换为 ","
+
+# 查看前几行数据
+head(housing_data)
+
+```
+
+```{r}
+# 查看数据结构
+str(housing_data)
+
+# 查看数据的摘要统计信息
+summary(housing_data)
+
+# 可视化缺失值
+library(visdat)
+vis_miss(housing_data) + theme(legend.position = "none")
+
+```
+
+```{r}
+library(table1)
+
+# 将 Waterfront 和 Central.Air 转换为因素
+housing_data$Waterfront <- as.factor(housing_data$Waterfront)
+housing_data$Central.Air <- as.factor(housing_data$Central.Air)
+
+# 生成描述性统计表
+table1::table1(~ Price + Lot.Size + Age + Bedrooms | Waterfront + Central.Air, data = housing_data)
+
+```
+
+
+```{r}
+# 房价分布直方图
+ggplot(housing_data, aes(x = Price)) + 
+  geom_histogram(binwidth = 50000, fill = "lightblue", color = "black") +
+  labs(title = "Distribution of Housing Prices", x = "Price", y = "Count")
+
+```
+
+```{r}
+# 房价与卧室数量的箱线图
+ggplot(housing_data, aes(x = factor(Bedrooms), y = Price)) + 
+  geom_boxplot() +
+  labs(title = "Price by Number of Bedrooms", x = "Number of Bedrooms", y = "Price")
+
+```
+
+```{r}
+# 房价与Living.Area的散点图
+ggplot(housing_data, aes(x = Living.Area, y = Price)) + 
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", formula = y ~ poly(x, 2), se = FALSE) +
+  labs(title = "Price vs. Living Area", x = "Living Area (sq ft)", y = "Price")
+
+
+```
+
+
+```{r}
+# 示例：使用房价、房屋面积、卧室数量和房龄进行多元回归
+model <- lm(Price ~ Living.Area + Bedrooms + Age, data = housing_data)
+summary(model)
+
+```
+
+
+```{r}
+# 检查卫生间数量与房价的关系
+ggplot(housing_data, aes(x = factor(Bathrooms), y = Price)) + 
+  geom_boxplot() +
+  labs(title = "Price by Number of Bathrooms", x = "Number of Bathrooms", y = "Price")
+```
+
+```{r}
+# 检查壁炉数量与房价的关系
+ggplot(housing_data, aes(x = factor(Fireplaces), y = Price)) + 
+  geom_boxplot() +
+  labs(title = "Price by Number of Fireplaces", x = "Number of Fireplaces", y = "Price")
+
+```
+
+```{r}
+# 检查房龄与房价的关系
+ggplot(housing_data, aes(x = Age, y = Price)) + 
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(title = "Price vs. Age of the House", x = "Age of the House (Years)", y = "Price")
+```
+
+
+```{r}
+# 检查是否新建房屋与房价的关系（假设 `New_Construction` 为布尔变量）
+ggplot(housing_data, aes(x = factor(New.Construct), y = Price)) + 
+  geom_boxplot() +
+  labs(title = "Price by New Construction Status", x = "Newly Constructed", y = "Price")
+```
+
+
+```{r}
+# 检查是否有中央空调与房价的关系（假设 `Central_Air` 为布尔变量）
+ggplot(housing_data, aes(x = factor(Central.Air), y = Price)) + 
+  geom_boxplot() +
+  labs(title = "Price by Central Air Conditioning", x = "Central Air Conditioning", y = "Price")
+```
+
+```{r}
+# 如果存在燃料类型、供暖系统类型和污水系统类型，可以用箱线图进行可视化
+# 假设 `Fuel_Type`、`Heating_System` 和 `Sewage_System` 是分类变量
+ggplot(housing_data, aes(x = factor(Fuel.Type), y = Price)) + 
+  geom_boxplot() +
+  labs(title = "Price by Fuel Type", x = "Fuel Type", y = "Price")
+```
+
+```{r}
+ggplot(housing_data, aes(x = factor(Heat.Type), y = Price)) + 
+  geom_boxplot() +
+  labs(title = "Price by Heating System", x = "Heating System", y = "Price")
+```
+```{r}
+ggplot(housing_data, aes(x = factor(Sewer.Type), y = Price)) + 
+  geom_boxplot() +
+  labs(title = "Price by Sewage System", x = "Sewage System", y = "Price")
+
+
+```
+
+

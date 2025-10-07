@@ -1,0 +1,286 @@
+---
+title: "first"
+format: revealjs
+editor: visual
+---
+
+## Overview of Model Selection Process
+
+```{r}
+# Step 1: Fit the full model with all variables
+cat("Step 1: Fitting the full model...\n")
+full_model <- lm(Price ~ Lot.Size + Waterfront + Age + Land.Value +
+             	New.Construct + Central.Air + Heat.Type + Living.Area +
+             	Bedrooms + Bathrooms + Rooms + Pct.College, data = housing_data)
+
+# Step 2: Perform AIC-based backward elimination
+cat("Step 2: Performing AIC-based backward elimination...\n")
+backward_model <- step(full_model, direction = "backward")
+
+# Step 3: Display the summary of the final model
+cat("Step 3: Summary of the final model after AIC-based backward elimination:\n")
+summary(backward_model)
+
+```
+
+## How we improved by log transformation + removing outliers
+
+```{r}
+library(ggplot2)
+library(scales)
+
+# Step 1: Initial multiple regression
+model_with_pctcollege <- lm(Price ~ Lot.Size + Waterfront + Age + Land.Value +
+                        	New.Construct + Central.Air + Heat.Type + Living.Area +
+                        	Bedrooms + Bathrooms + Rooms + Pct.College, data = housing_data)
+
+# Step 2: Extract residuals and fitted values for the original model
+residuals_original <- residuals(model_with_pctcollege)
+fitted_values_original <- fitted(model_with_pctcollege)
+
+# Step 3: Define a threshold for outliers
+threshold <- 1.5 * sd(residuals_original)
+
+# Step 4: Identify outliers for price
+outliers <- abs(residuals_original) > threshold
+
+# Step 5: Plot the residuals of the original model and highlight outliers
+ggplot() +
+  geom_point(aes(x = fitted_values_original, y = residuals_original), color = 'blue') +
+  geom_point(data = housing_data[outliers, ], aes(x = fitted_values_original[outliers], y = residuals_original[outliers]), color = 'red', size = 2) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "black") +
+  ggtitle("Residual Plot: Original Model with Outlier") +
+  xlab("Fitted Values") +
+  ylab("Residuals") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5)) +
+  scale_x_continuous(labels = comma, limits = c(min(fitted_values_original), max(fitted_values_original))) +
+  scale_y_continuous(labels = comma, limits = c(min(residuals_original), max(residuals_original))) +
+  annotate("text", x = min(fitted_values_original), y = max(residuals_original), label = "Outliers", color = "red")
+
+# Step 6: Remove the outliers based on residuals
+cleaned_housing_data <- housing_data[!outliers, ]
+
+# Step 7: Refit the model on the cleaned data
+model_cleaned <- lm(Price ~ Lot.Size + Waterfront + Age + Land.Value +
+                	New.Construct + Central.Air + Heat.Type + Living.Area +
+                	Bedrooms + Bathrooms + Rooms + Pct.College, data = cleaned_housing_data)
+
+# Step 8: Extract residuals and fitted values for the cleaned model
+residuals_cleaned <- residuals(model_cleaned)
+fitted_values_cleaned <- fitted(model_cleaned)
+
+# Step 9: Plot the residuals after removing outliers
+ggplot() +
+  geom_point(aes(x = fitted_values_cleaned, y = residuals_cleaned), color = 'blue') +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "black") +
+  ggtitle("Residual Plot: After Removing Outliers") +
+  xlab("Fitted Values") +
+  ylab("Residuals") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5)) +
+  scale_x_continuous(labels = comma, limits = c(min(fitted_values_cleaned), max(fitted_values_cleaned))) +
+  scale_y_continuous(labels = comma, limits = c(min(residuals_cleaned), max(residuals_cleaned)))
+
+# Step 10: Plot the original regression model and cleaned model side by side for comparison
+
+# Plot for the original model
+ggplot(housing_data, aes(x = fitted_values_original, y = Price)) +
+  geom_point(color = "blue", size = 1.5, alpha = 0.6) +  # Smaller points with transparency
+  geom_smooth(method = "lm", se = FALSE, color = "red", size = 1.2) +
+  ggtitle("Regression Line: Original Model") +
+  xlab("Fitted Values") +
+  ylab("Price") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5)) +
+  scale_x_continuous(labels = comma, limits = c(min(fitted_values_original), max(fitted_values_original))) +
+  scale_y_continuous(labels = comma, limits = c(min(housing_data$Price), max(housing_data$Price)))
+
+# Plot for the cleaned model
+ggplot(cleaned_housing_data, aes(x = fitted_values_cleaned, y = Price)) +
+  geom_point(color = "blue", size = 1.5, alpha = 0.6) +  # Smaller points with transparency
+  geom_smooth(method = "lm", se = FALSE, color = "red", size = 1.2) +
+  ggtitle("Regression Line: Cleaned Model (After Removing Outliers)") +
+  xlab("Fitted Values") +
+  ylab("Price") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5)) +
+  scale_x_continuous(labels = comma, limits = c(min(fitted_values_cleaned), max(fitted_values_cleaned))) +
+  scale_y_continuous(labels = comma, limits = c(min(cleaned_housing_data$Price), max(cleaned_housing_data$Price)))
+
+
+```
+
+## **Multiple regressions (log transformation + removing outliers)**
+
+```{r}
+# Load necessary libraries
+library(lmtest)
+
+# Step 1: Fit the Original Model (no outliers removed, no transformation)
+cat("Step 1: Fitting the Original Model...\n")
+model_original <- lm(Price ~ Lot.Size + Waterfront + Age + Land.Value +
+                 	New.Construct + Central.Air + Heat.Type + Living.Area +
+                 	Bedrooms + Bathrooms + Rooms + Pct.College, data = housing_data)
+
+# Step 2: Remove outliers based on residuals from the original model
+cat("Step 2: Removing outliers from the Original Model based on residuals...\n")
+residuals_original <- residuals(model_original)
+threshold_original <- 3 * sd(residuals_original)
+outliers_original <- abs(residuals_original) > threshold_original
+cleaned_housing_data <- housing_data[!outliers_original, ]
+
+# Step 3: Fit the Model after Removing Residual Outliers
+cat("Step 3: Fitting the Model after Removing Residual Outliers...\n")
+model_after_removing_outliers <- lm(Price ~ Lot.Size + Waterfront + Age + Land.Value +
+                                	New.Construct + Central.Air + Heat.Type + Living.Area +
+                                	Bedrooms + Bathrooms + Rooms + Pct.College, data = cleaned_housing_data)
+
+# Step 4: Log-transform the Original Price and Fit the Model
+cat("Step 4: Log-transforming the Original Price and Fitting the Model...\n")
+housing_data$log_Price <- log(housing_data$Price)
+model_log_original <- lm(log_Price ~ Lot.Size + Waterfront + Age + Land.Value +
+                     	New.Construct + Central.Air + Heat.Type + Living.Area +
+                     	Bedrooms + Bathrooms + Rooms + Pct.College, data = housing_data)
+
+# Step 5: Log-transform and Remove Outliers Based on Residuals from the Log-transformed Model
+cat("Step 5: Removing outliers from the Log-transformed Model based on residuals...\n")
+residuals_log_first <- residuals(model_log_original)
+threshold_log <- 1.5 * sd(residuals_log_first)
+outliers_log <- abs(residuals_log_first) > threshold_log
+cleaned_housing_data_log <- housing_data[!outliers_log, ]
+
+# Step 6: Fit the Log-transformed Model after Removing Outliers
+cat("Step 6: Fitting the Log-transformed Model after Removing Outliers...\n")
+model_log_after_outliers_removed <- lm(log_Price ~ Lot.Size + Waterfront + Age + Land.Value +
+                                   	New.Construct + Central.Air + Heat.Type + Living.Area +
+                                   	Bedrooms + Bathrooms + Rooms + Pct.College, data = cleaned_housing_data_log)
+
+# Display summaries of all four models for comparison
+
+cat("\nSummary of Original Model:\n")
+summary(model_original)
+
+cat("\nSummary of Model after Removing Residual Outliers:\n")
+summary(model_after_removing_outliers)
+
+cat("\nSummary of Log-Transformed Original Model:\n")
+summary(model_log_original)
+
+cat("\nSummary of Log-Transformed Model after Removing Residual Outliers:\n")
+summary(model_log_after_outliers_removed)
+
+```
+
+## **Diagnostic testing**
+
+```{r}
+# Load necessary libraries
+library(lmtest)
+
+# Define the diagnostics function
+diagnostics = function(model, pcol = "grey", lcol = "dodgerblue", alpha = 0.05,
+                       plotit = TRUE, testit = TRUE) {
+  if (plotit == TRUE) {
+    par(mfrow = c(1, 2))
+    # fitted versus residuals
+    plot(fitted(model), resid(model),
+         col = pcol, pch = 20, cex = 1.5,
+         xlab = "Fitted", ylab = "Residuals",
+         main = "Fitted versus Residuals")
+    abline(h = 0, col = lcol, lwd = 2)
+    grid()
+
+    # qq-plot
+    qqnorm(resid(model), col = pcol, pch = 20, cex = 1.5)
+    qqline(resid(model), col = lcol, lwd = 2)
+    grid()
+  }
+  if (testit == TRUE) {
+    # p-value and decision for Shapiro test & b-p test
+    p_val_shapiro = shapiro.test(resid(model))$p.value
+    decision_shapiro = ifelse(p_val_shapiro < alpha, "Reject", "Fail to Reject")
+    
+    p_val_bp = bptest(model)$p.value
+    decision_bp = ifelse(p_val_bp < alpha, "Reject", "Fail to Reject")
+
+    list(shapiro = c(p_val = p_val_shapiro, decision = decision_shapiro), 
+         bptest = c(p_val = p_val_bp, decision = decision_bp))
+  }
+}
+
+# Step 1: Fit the Original Model (no outliers removed, no transformation)
+cat("Step 1: Fitting the Original Model...\n")
+model_original <- lm(Price ~ Lot.Size + Waterfront + Age + Land.Value + 
+                     New.Construct + Central.Air + Heat.Type + Living.Area + 
+                     Bedrooms + Bathrooms + Rooms + Pct.College, data = housing_data)
+
+# Step 2: Remove outliers based on residuals from the original model
+cat("Step 2: Removing outliers from the Original Model based on residuals...\n")
+residuals_original <- residuals(model_original)
+threshold_original <- 3 * sd(residuals_original)
+outliers_original <- abs(residuals_original) > threshold_original
+cleaned_housing_data <- housing_data[!outliers_original, ]
+
+# Step 3: Fit the Model after Removing Residual Outliers
+cat("Step 3: Fitting the Model after Removing Residual Outliers...\n")
+model_after_removing_outliers <- lm(Price ~ Lot.Size + Waterfront + Age + Land.Value + 
+                                    New.Construct + Central.Air + Heat.Type + Living.Area + 
+                                    Bedrooms + Bathrooms + Rooms + Pct.College, data = cleaned_housing_data)
+
+# Step 4: Log-transform the Original Price and Fit the Model
+cat("Step 4: Log-transforming the Original Price and Fitting the Model...\n")
+housing_data$log_Price <- log(housing_data$Price)
+model_log_original <- lm(log_Price ~ Lot.Size + Waterfront + Age + Land.Value + 
+                         New.Construct + Central.Air + Heat.Type + Living.Area + 
+                         Bedrooms + Bathrooms + Rooms + Pct.College, data = housing_data)
+
+# Step 5: Log-transform and Remove Outliers Based on Residuals from the Log-transformed Model
+cat("Step 5: Removing outliers from the Log-transformed Model based on residuals...\n")
+residuals_log_first <- residuals(model_log_original)
+threshold_log <- 3 * sd(residuals_log_first)
+outliers_log <- abs(residuals_log_first) > threshold_log
+cleaned_housing_data_log <- housing_data[!outliers_log, ]
+
+# Step 6: Fit the Log-transformed Model after Removing Outliers
+cat("Step 6: Fitting the Log-transformed Model after Removing Outliers...\n")
+model_log_after_outliers_removed <- lm(log_Price ~ Lot.Size + Waterfront + Age + Land.Value + 
+                                       New.Construct + Central.Air + Heat.Type + Living.Area + 
+                                       Bedrooms + Bathrooms + Rooms + Pct.College, data = cleaned_housing_data_log)
+
+# Diagnostics for each step
+
+# 1. Diagnostics for Original Model
+cat("\nDiagnostics for the Original Model:\n")
+diagnostics_results_original <- diagnostics(model_original)
+print(diagnostics_results_original)
+
+# 2. Diagnostics for Model after Removing Outliers
+cat("\nDiagnostics for Model after Removing Outliers:\n")
+diagnostics_results_cleaned <- diagnostics(model_after_removing_outliers)
+print(diagnostics_results_cleaned)
+
+# 3. Diagnostics for Log-Transformed Original Model
+cat("\nDiagnostics for the Log-Transformed Original Model:\n")
+diagnostics_results_log_original <- diagnostics(model_log_original)
+print(diagnostics_results_log_original)
+
+# 4. Diagnostics for Log-Transformed Model after Removing Outliers
+cat("\nDiagnostics for the Log-Transformed Cleaned Model:\n")
+diagnostics_results_log_cleaned <- diagnostics(model_log_after_outliers_removed)
+print(diagnostics_results_log_cleaned)
+
+# Display summaries of all four models for comparison
+cat("\nSummary of Original Model:\n")
+summary(model_original)
+
+cat("\nSummary of Model after Removing Residual Outliers:\n")
+summary(model_after_removing_outliers)
+
+cat("\nSummary of Log-Transformed Original Model:\n")
+summary(model_log_original)
+
+cat("\nSummary of Log-Transformed Model after Removing Residual Outliers:\n")
+summary(model_log_after_outliers_removed)
+
+```

@@ -1,0 +1,160 @@
+---
+title: "Multiple Regression model of House Price"
+date: "`r Sys.Date()`"
+author: "kapibara"
+format: 
+  html: 
+    embed-resources: true # Creates a single HTML file as output
+    code-fold: true # Code folding; allows you to show/hide code chunks
+    code-tools: true # Includes a menu to download the code file 
+    # code-tools are particularly important if you use inline R to 
+    # improve the reproducibility of your report
+table-of-contents: true # (Optional) Creates a table of contents
+number-sections: true # (Optional) Puts numbers next to heading/subheadings
+execute:
+  warning: false
+---
+
+```{r}
+library(readr)
+library(dplyr)
+library(ggplot2)
+library(car)
+library(MASS)
+```
+
+## Data set
+
+The housing prices dataset we use includes 1,734 observations and 16 variables of house prices and properties in Saratoga, New York, 2006.
+
+Source: <https://rdrr.io/cran/mosaicData/man/SaratogaHouses.html>
+
+```{r}
+
+data.raw = read_tsv("housing-prices-ge19.txt")
+
+# Rename the columns
+colnames(data.raw) <- c("price", "lotSize", "waterfront", "age", "landValue", 
+                        "newConstruction", "centralAir", "fuel", "heating", "sewer", 
+                        "livingArea", "pctCollege", "bedrooms", "fireplaces", 
+                        "bathrooms", "rooms", "test")
+
+# Drop the test indicator
+data.raw = data.raw[,-17]
+
+data.raw$fuel <- as.factor(data.raw$fuel)
+data.raw$heating <- as.factor(data.raw$heating)
+data.raw$sewer <- as.factor(data.raw$sewer)
+
+ggplot(data.raw, aes(x = price)) +
+  geom_histogram(aes(y = ..count..), bins = 30, fill = "skyblue", color = "black", alpha = 0.5) +
+  labs(title = "Histogram of House Prices", x = "Price", y = "Count") +
+  scale_x_continuous(labels = scales::label_number(scale = 1e-3, suffix = "K"))
+```
+
+## Collinearity
+
+```{r}
+full.model = lm(price ~ ., data = data.raw)
+alias(full.model)
+
+data.original = data.raw[,-8]
+full.model = lm(price ~ ., data = data.original)
+vif(full.model)
+```
+
+ccording to the results provided by alias, the “None” level of the heating variable has a perfect linear dependency with certain levels of the fuel variable (such as fuelNone, fuelSolar, fuelUnknown/Other, and fuelWood).
+
+This means that the relationship between these variables is completely determined, and the model cannot distinguish their individual contributions. This dependency may cause multicollinearity issues, affecting the model’s stability and interpretability.
+
+## Step-wise selection
+
+```{r Step-wise selection,include=FALSE}
+F.model = lm(price ~ ., data = data.original)
+N.model = lm(price ~ 1, data = data.original)
+F.model.logged = lm(log(price) ~ ., data = data.original)
+N.model.logged = lm(log(price) ~ 1, data = data.original)
+
+aic.back = step(F.model, direction = "backward", trace = 0)
+aic.forw <- step(N.model, scope = formula(F.model), direction = "forward", trace = 1)
+aic.both <- step(N.model, scope = formula(F.model), direction = "both", trace = 0)
+
+bic.back <- step(F.model, direction = "backward", k = log(nrow(data.original)), trace = 0)
+bic.forw <- step(N.model, scope = formula(F.model), direction = "forward", k = log(nrow(data.original)), trace = 0)
+bic.both <- step(N.model, scope = formula(F.model), direction = "both", k = log(nrow(data.original)), trace = 0)
+```
+
+### Comparison
+
+```{r}
+compare_models <- function(models) {
+  results <- sapply(models, function(model) {
+    c(AIC = AIC(model), 
+      BIC = BIC(model), 
+      Adj_R2 = summary(model)$adj.r.squared)
+  })
+  return(t(results))
+}
+
+model_comparison <- compare_models(list(AIC_Backward = aic.back, 
+                                        AIC_Forward = aic.forw,
+                                        AIC_Both = aic.both,
+                                        BIC_Backward = bic.back, 
+                                        BIC_Forward = bic.forw,
+                                        BIC_Both = bic.both))
+
+print(model_comparison)
+```
+
+Thus AIC is chosen to determine the variables.
+
+## Ordinary Model
+
+```{r}
+model.ordinary = aic.back
+summary(model.ordinary)
+```
+
+## Improvement: remove outliers
+
+```{r}
+
+```
+
+set threshold, determine the outlier, remove the outlier, make a cleaned data
+
+## Get the model.removed (cleaned data)
+
+## Reduce the complexity (model.removed.reduced)
+
+## Show examples we tried log trans on price (cleaned data)
+
+compare the `model.removed.reduced` with `model.removed.reduced.log`
+
+compare the `model.removed` and `model.ordinary`
+
+in terms of R squares, or other information from summary
+
+## **Diagnostic Plots: Residuals and QQ plot (assumption)**
+
+## Prediction - method, subset into training and testing
+
+CI, 0.95, apply to all 3 models.
+
+## Prediction - compare the result
+
+## Result - the best model
+
+After this step, we get the best model (`model.removed.reduced)`
+
+reasons: R squared, assumptions, prediction accuracy
+
+## Discussion - distinguish 3 diff price range
+
+We use quantile to split the original data into underpriced, normally priced, and overpriced.
+
+HOW
+
+## Discussion - Compare prediction result
+
+## Conclusion - talk about everything

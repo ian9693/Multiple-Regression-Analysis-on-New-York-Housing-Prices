@@ -1,0 +1,394 @@
+---
+title: "Data_Analysis_housing_prices"
+author: "Ian Kim"
+date: "2024-10-01"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+```{r hoursing prices, echo=FALSE}
+# Lot.Size vs Price 
+ggplot(housing_data, aes(x = Lot.Size, y = Price)) + 
+  geom_point(alpha = 0.5) + 
+  labs(title = "Lot Size vs Price", x = "Lot Size", y = "Price") + 
+  geom_smooth(method = "lm", col = "blue", se = FALSE) 
+
+# Land.Value vs Price 
+ggplot(housing_data, aes(x = Land.Value, y = Price)) + 
+  geom_point(alpha = 0.5) + 
+  labs(title = "Land Value vs Price", x = "Land Value", y = "Price") + 
+  geom_smooth(method = "lm", col = "green", se = FALSE)  
+
+# Living.Area vs Price
+ggplot(housing_data, aes(x = Living.Area, y = Price)) + 
+  geom_point(alpha = 0.5) + 
+  labs(title = "Living Area vs Price", x = "Living Area", y = "Price") + 
+  geom_smooth(method = "lm", col = "red", se = FALSE)  
+
+# Waterfront vs Price 
+ggplot(housing_data, aes(x = factor(Waterfront), y = Price, fill = factor(Waterfront))) + 
+  geom_boxplot() + 
+  labs(title = "Waterfront vs Price", x = "Waterfront (0 = No, 1 = Yes)", y = "Price") + 
+  scale_fill_manual(values = c("0" = "lightblue", "1" = "lightblue")) + 
+  theme(legend.position = "none")
+
+# New.Construct vs Price 
+ggplot(housing_data, aes(x = factor(New.Construct), y = Price, fill = factor(New.Construct))) + 
+  geom_boxplot() + 
+  labs(title = "New Construct vs Price", x = "New Construct (0 = No, 1 = Yes)", y = "Price") + 
+  scale_fill_manual(values = c("0" = "lightblue", "1" = "lightblue")) + 
+  theme(legend.position = "none")
+
+# Central.Air vs Price 
+ggplot(housing_data, aes(x = factor(Central.Air), y = Price, fill = factor(Central.Air))) + 
+  geom_boxplot() + 
+  labs(title = "Central Air vs Price", x = "Central Air (0 = No, 1 = Yes)", y = "Price") + 
+  scale_fill_manual(values = c("0" = "lightblue", "1" = "lightblue")) + 
+  theme(legend.position = "none")
+
+# Fuel.Type vs Price 
+ggplot(housing_data, aes(x = factor(Fuel.Type), y = Price, fill = factor(Fuel.Type))) + 
+  geom_boxplot() + 
+  labs(title = "Fuel Type vs Price", x = "Fuel Type", y = "Price") + 
+  scale_fill_brewer(palette = "Pastel1") + 
+  theme(legend.position = "none")
+
+
+# Heat.Type vs Price 
+ggplot(housing_data, aes(x = factor(Heat.Type), y = Price, fill = factor(Heat.Type))) + 
+  geom_boxplot() + 
+  labs(title = "Heat Type vs Price", x = "Heat Type", y = "Price") + 
+  scale_fill_brewer(palette = "Set2") + 
+  theme(legend.position = "none")
+
+# Sewer.Type vs Price 
+ggplot(housing_data, aes(x = factor(Sewer.Type), y = Price, fill = factor(Sewer.Type))) + 
+  geom_boxplot() + 
+  labs(title = "Sewer Type vs Price", x = "Sewer Type", y = "Price") + 
+  scale_fill_brewer(palette = "Accent") + 
+  theme(legend.position = "none")
+
+
+# Bathrooms vs Price 
+ggplot(housing_data, aes(x = factor(Bathrooms), y = Price, fill = factor(Bathrooms))) + 
+  geom_boxplot() + 
+  labs(title = "Bathrooms vs Price", x = "Number of Bathrooms", y = "Price") + 
+  scale_fill_brewer(palette = "Paired") + 
+  theme(legend.position = "none")
+
+
+
+# Bedrooms vs Price 
+ggplot(housing_data, aes(x = factor(Bedrooms), y = Price, fill = factor(Bedrooms))) + 
+  geom_boxplot() + 
+  labs(title = "Bedrooms vs Price", x = "Number of Bedrooms", y = "Price") + 
+  scale_fill_brewer(palette = "Accent") + 
+  theme(legend.position = "none")
+
+
+# Fireplaces vs Price 
+ggplot(housing_data, aes(x = factor(Fireplaces), y = Price, fill = factor(Fireplaces))) + 
+  geom_boxplot() + 
+  labs(title = "Fireplaces vs Price", x = "Number of Fireplaces", y = "Price") + 
+  scale_fill_brewer(palette = "Paired") + 
+  theme(legend.position = "none")
+
+# Rooms vs Price 
+ggplot(housing_data, aes(x = factor(Rooms), y = Price, fill = factor(Rooms))) + 
+  geom_boxplot() + 
+  labs(title = "Rooms vs Price", x = "Number of Rooms", y = "Price") + 
+  scale_fill_brewer(palette = "Pastel2") + 
+  theme(legend.position = "none")
+
+
+housing_data$Age_Binned <- cut(housing_data$Age, breaks = seq(0, max(housing_data$Age), by = 20), right = FALSE)
+
+ggplot(housing_data, aes(x = Age_Binned, y = Price, fill = Age_Binned)) + 
+  geom_boxplot() + 
+  labs(title = "Age vs Price (20-Year )", x = "Age", y = "Price") + 
+  scale_fill_brewer(palette = "Set3") + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "none")
+
+
+
+housing_data$PctCollege_Binned <- cut(housing_data$Pct.College, breaks = seq(20, max(housing_data$Pct.College), by = 5))
+
+ggplot(housing_data, aes(x = PctCollege_Binned, y = Price, fill = PctCollege_Binned)) + 
+  geom_boxplot() + 
+  labs(title = "Pct.College vs Price", x = "Percentage of College Graduates", y = "Price") + 
+  scale_fill_brewer(palette = "Set2") + 
+  theme(legend.position = "none")
+```
+
+
+```{r hoursing prices, echo=FALSE}
+housing_data$Price_thousands <- housing_data$Price / 1000
+
+hist(housing_data$Price_thousands, 
+     main = "Histogram of Housing Prices", 
+     xlab = "Price (k)", 
+     col = "lightblue", 
+     border = "black", 
+     breaks = 30)
+
+
+
+
+```
+
+Price (dependent variable)
+
+
+
+Lot Size (included -continuous variable and is directly related to property value. Larger properties generally have higher prices.)
+
+
+
+Waterfront (Being near water significantly impacts property value, as homes with scenic views or proximity to water tend to be more expensive. This is a binary variable, making it an important factor in the model. - effect of their presence or absence in a simple, direct way.)
+
+
+
+Age (the effect of a property's age on its value can be complicated. Old homes may be cheaper or more expensive depending on whether they are historic or simply aging. The relationship is not always linear, and adding it can introduce noise without clear value unless more context (like renovation history) is known.)
+
+
+
+
+
+Land Value (This variable might overlap with Lot Size in explaining property value, since both are related to the land. Including both could introduce multicollinearity (redundant information), so I’m choosing Lot Size over Land Value as the more general indicator.)
+
+
+
+New Construction (Whether a property is newly constructed is a significant factor. Newly built homes are often priced higher due to modern amenities and construction quality.)
+
+
+
+Central Air (Central air conditioning can add value, especially in regions where air conditioning is highly valued. Homes with central air typically offer more comfort, which can drive up prices.)
+ 
+
+
+Fuel Type (can slightly affect home prices based on energy costs or availability, its impact on price tends to be smaller compared to larger factors like size and location - will be too complicated and probably better to leave it out)
+
+
+Heat Type (Similar to Fuel Type) 
+
+
+
+Sewer Type -public (big cities normally use) private (more rural ) none/unknown - biased could be sth different
+
+
+
+
+Living Area (Living Area is highly correlated with home value. Homes with larger living spaces generally command higher prices)
+
+
+
+Pct. College (The percentage of college graduates in the area can be a proxy for neighborhood socioeconomic status)
+
+
+
+Bedrooms (The number of bedrooms is a direct indicator of home size and functionality. Homes with more bedrooms are typically priced higher)
+
+
+Fireplaces (nice to have it but impact is smaller compared to others)
+
+
+Bathrooms (Bathrooms, like bedrooms, are an important indicator of the home’s size and livability. More bathrooms generally correlate with higher home values.)
+
+
+Rooms (Including Bedrooms and Living Area already accounts for most of the information that Rooms so to avoid redundancy, we should leave it out.)
+
+
+Lot Size tells us about the total land area, which is important for outdoor space and potential expansions.
+Bedrooms and Bathrooms tell us about the livability, comfort, and functionality of the house itself, which is crucial for determining how well a home fits a buyer’s needs.
+
+
+
+
+
+Include (lot size, waterfront, new construction, central air, living area, pct.college, bedrooms, bathrooms)
+
+Exclude (Age, Fuel Type, Heat Type, Sewer Type, Fireplaces, Rooms and land value)
+
+
+
+```{r}
+model <- lm(Price ~ Lot.Size + Waterfront + New.Construct + Central.Air + 
+            Living.Area + Pct.College + Bedrooms + Bathrooms, data = housing_data)
+
+summary(model) #coefficients, p-values, and R-squared value.
+```
+
+Lot.Size:
+
+    Estimate: 7,860
+    Highly significant (p-value = 0.000559 ***) -  every additional unit of lot size, the price increases by $7,860
+
+Waterfront:
+
+    Estimate: 166,388
+    Highly significant (p-value < 2e-16 ***), suggesting that houses located on the waterfront are worth $166,388 more on average compared to houses that are not
+
+New.Construct:
+
+    Estimate: -13,629
+    Marginally significant (p-value = 0.080 **.), new construction homes might actually be worth less in this dataset by about $13,629, though the result is not highly reliable. This could indicate some other factor not captured by the model (like location or quality of the build).
+
+Central.Air:
+
+    Estimate: 21,562
+    Highly significant (p-value = 1.81e-09 ***), homes with central air are worth $21,562 more on average
+
+Living.Area:
+
+    Estimate: 98.27
+    Highly significant (p-value < 2e-16 ***), each additional square foot of living area adds about $98 to the price.
+
+Pct.College:
+
+    Estimate: 421.91
+    Statistically significant (p-value = 0.008707 **), t a 1% increase in the percentage of college graduates in the neighborhood increases the price by $421 on average, somewhat useful 
+
+Bathrooms:
+
+    Estimate: 22,108
+    Highly significant (p-value = 2.94e-10 ***), meaning each additional bathroom adds approximately $22,108 to the price, holding other factors constant.
+
+
+
+Bedrooms:
+
+    Estimate: -9,503
+    Highly significant (p-value = 0.000226 ***), but surprisingly negative. This suggests that more bedrooms actually reduce the price by about $9,503 on average, which is unusual. 
+    
+  maybe that means smaller room sizes or homes of lower overall quality in this dataset.
+
+
+
+R-squared: 0.5701
+
+   57% of the variation in house prices can be explained by the model.
+
+Adjusted R-squared: 0.5681
+
+    The adjusted R-squared accounts for the number of predictors in the model and is slightly lower, but still close to 57%. This means the model is explaining a fair amount of the variance in prices while accounting for the number of variables. so this is good.
+    
+
+Residual Standard Error: 64,770
+
+    This means the typical prediction error (residual) is around $64,770, which is somewhat high, but given the variance in home prices, this is expected. There could be other influential factors that are not included in the model.
+
+
+
+F-statistic: 285.9 (p-value < 2.2e-16)
+
+    This indicates that the model is statistically significant overall. In other words, at least one of the predictors is significantly related to the house price.
+
+
+
+
+so whats weird
+
+1. bedroom's negative coefficient. quite surprising. maybe the rooms smaller or any other factors influences it. maybe i should check the intereation between bedrooms and living area and see if having more room lead bigger house
+
+2. negative coefficient for New Construction is also surprising. This could mean that newly constructed homes in this dataset are perhaps in less desirable locations or have lower perceived quality. might need to check with living are of lot size with it later to see if there were any influence on them.
+
+
+
+```{multicollinearity}
+library(car)
+vif(model)
+```
+
+VIF < 5: Generally considered acceptable; there is no significant multicollinearity.
+VIF > 5: Moderate multicollinearity that could affect the model.
+VIF > 10: High multicollinearity; its redundant.
+
+All VIF values are below 5, which means that multicollinearity is not a major issue in your model. 
+
+
+
+
+our assumptions:
+
+The relationship between house price and factors like Lot Size, Living Area, Bathrooms, etc. is linear.
+The residuals (errors) are independent and have constant variance (homoscedasticity).
+The residuals follow a normal distribution.
+The independent variables are not highly correlated (no multicollinearity).
+
+
+```{r}
+
+# Assuming you have already fitted a model called 'model_refined'
+
+# 1. Residuals vs Fitted Values Plot
+plot(model$fitted.values, residuals(model),
+     main="Residuals vs Fitted Values",
+     xlab="Fitted Values", ylab="Residuals", pch=20, col="blue")
+abline(h=0, col="red", lwd=2)
+
+# 2. Q-Q Plot for checking normality of residuals
+qqnorm(residuals(model), main="Q-Q Plot of Residuals")
+qqline(residuals(model), col="red", lwd=2)
+
+
+
+
+```
+
+```{r}
+
+# Redefine the model without New.Construct
+model_refined <- lm(Price ~ Lot.Size + Waterfront + Central.Air + 
+                    Living.Area + Pct.College + Bedrooms + Bathrooms, 
+                    data = housing_data)
+
+# Check the summary of the refined model
+summary(model_refined)
+
+# Check multicollinearity (VIF)
+library(car)
+vif(model_refined)
+
+```
+
+
+```{r}
+# Residuals vs Fitted Values Plot
+plot(model_refined$fitted.values, residuals(model_refined),
+     main="Residuals vs Fitted Values (Refined Model)",
+     xlab="Fitted Values", ylab="Residuals", pch=20, col="blue")
+abline(h=0, col="red", lwd=2)
+
+# Q-Q plot for residuals to check normality
+qqnorm(residuals(model_refined), main="Q-Q Plot of Residuals (Refined Model)")
+qqline(residuals(model_refined), col="red", lwd=2)
+```
+still show  shows heteroscedasticity
+shows minor deviations in the tails
+
+gotta redo applying log
+
+```{r}
+housing_data$log_Price <- log(housing_data$Price)
+model_log <- lm(log_Price ~ Lot.Size + Waterfront + Central.Air + 
+                Living.Area + Pct.College + Bedrooms + Bathrooms, 
+                data = housing_data)
+summary(model_log)
+
+# Plot diagnostics again
+plot(model_log$fitted.values, residuals(model_log))
+qqnorm(residuals(model_log))
+qqline(residuals(model_log), col = "red")
+
+```
+
+
+
+
+
+
+

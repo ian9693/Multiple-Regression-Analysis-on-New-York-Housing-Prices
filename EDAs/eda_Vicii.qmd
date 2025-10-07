@@ -1,0 +1,92 @@
+---
+title: "Individual EDA Report"
+date: "`r Sys.Date()`"
+author: "470035270"
+format: 
+  html: 
+    embed-resources: true # Creates a single HTML file as output
+    code-fold: true # Code folding; allows you to show/hide code chunks
+    code-tools: true # Includes a menu to download the code file 
+    # code-tools are particularly important if you use inline R to 
+    # improve the reproducibility of your report
+table-of-contents: true # (Optional) Creates a table of contents
+number-sections: true # (Optional) Puts numbers next to heading/subheadings
+execute:
+  warning: false
+---
+
+```{r}
+library(tidyverse)
+library(scales)
+raw = read_tsv("housing-prices-ge19.txt")
+```
+
+```{r}
+ggplot(raw, aes(x = Price)) +
+  geom_histogram(bins = 30, fill = "skyblue", color = "black") +
+  labs(title = "Distribution of House Prices", x = "House Price (k)", y = "Frequency") + 
+  scale_x_continuous(labels = label_number(scale = 1e-3))
+```
+
+```{r}
+ggplot(raw, aes(y = Price)) +
+  geom_boxplot(fill = "skyblue", color = "black") +
+  labs(title = "Boxplot of House Prices", y = "House Price (k)") +
+  scale_y_continuous(labels = scales::label_number(scale = 1e-3)) +
+  coord_flip()
+```
+
+```{r}
+ggplot(raw, aes(x = Lot.Size)) +
+  geom_histogram(bins = 20, fill = "skyblue", color = "black") +
+  labs(title = "Distribution of Lot Size", x = "Lot Size", y = "Frequency") 
+
+ggplot(raw, aes(x = Lot.Size, y = Price)) +
+  geom_point(color = "blue", alpha = 0.6) +
+  labs(title = "Scatter Plot of Lot Size vs Price", x = "Lot Size", y = "Price (k)") +
+  scale_y_continuous(labels = scales::label_number(scale = 1e-3))
+```
+
+```{r}
+ggplot(raw, aes(x = Land.Value)) +
+  geom_histogram(bins = 30, fill = "skyblue", color = "black") +
+  labs(title = "Distribution of House Prices", x = "Land Value (k)", y = "Frequency") + 
+  scale_x_continuous(labels = label_number(scale = 1e-3))
+
+ggplot(raw, aes(x = Land.Value, y = Price)) +
+  geom_point(color = "blue", alpha = 0.6) +
+  labs(title = "Scatter Plot of Land Value vs Price", x = "Land Value (k)", y = "Price (k)") +
+  scale_y_continuous(labels = scales::label_number(scale = 1e-3)) +
+  scale_x_continuous(labels = scales::label_number(scale = 1e-3))
+```
+
+```{r}
+
+ggplot(raw, aes(x = factor(Waterfront), y = Price)) +
+  geom_boxplot(fill = "skyblue", color = "black") +
+  labs(title = "Boxplot of Price by Waterfront", x = "Waterfront (0 = No, 1 = Yes)", y = "Price (k)") +
+  scale_y_continuous(labels = scales::label_number(scale = 1e-3)) + 
+  coord_flip()
+```
+
+## Col Name Meaning
+
+| Column Name     | Meaning                                        | Value Meaning                                                       |
+|-----------------|------------------------------------------------|---------------------------------------------------------------------|
+| `Price`         | House price (USD)                              | Actual selling price of the house                                   |
+| `Lot.Size`      | Lot size (acres)                               | The area of the house's lot                                         |
+| `Waterfront`    | Whether the house is near water                | 0 = Not near water, 1 = Near water                                  |
+| `Age`           | Age of the house (years)                       | Number of years since the house was built                           |
+| `Land.Value`    | Land value (USD)                               | Market valuation of the land                                        |
+| `New.Construct` | Whether the house is newly constructed         | 0 = Not a new house, 1 = Newly constructed                          |
+| `Central.Air`   | Whether the house has central air conditioning | 0 = No central air, 1 = Has central air conditioning                |
+| `Fuel.Type`     | Type of fuel used                              | `Gas` = Gas, `Oil` = Oil, `Electric` = Electric                     |
+| `Heat.Type`     | Type of heating system                         | `Hot Air` = Hot air, `Hot Water` = Hot water, `Electric` = Electric |
+| `Sewer.Type`    | Type of sewage system                          | `Public` = Public sewer, `Private` = Private sewer                  |
+| `Living.Area`   | Living area (sq ft)                            | Usable living space in the house                                    |
+| `Pct.College`   | Percentage of neighborhood with college degree | Percentage of neighbors with a college degree                       |
+| `Bedrooms`      | Number of bedrooms                             | Number of bedrooms in the house                                     |
+| `Fireplaces`    | Number of fireplaces                           | Number of fireplaces in the house                                   |
+| `Bathrooms`     | Number of bathrooms                            | Number of bathrooms in the house                                    |
+| `Rooms`         | Total number of rooms                          | Total number of rooms in the house                                  |
+| `Test`          | Data identifier                                | 0 = Training data, 1 = Test data                                    |

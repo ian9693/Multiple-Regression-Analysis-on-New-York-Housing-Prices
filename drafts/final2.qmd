@@ -1,0 +1,580 @@
+---
+title: "Multiple Regression model of House Price"
+date: "`r Sys.Date()`"
+author: "kapibara"
+format: 
+  html: 
+    embed-resources: true # Creates a single HTML file as output
+    code-fold: true # Code folding; allows you to show/hide code chunks
+    code-tools: true # Includes a menu to download the code file 
+    # code-tools are particularly important if you use inline R to 
+    # improve the reproducibility of your report
+table-of-contents: true # (Optional) Creates a table of contents
+number-sections: true # (Optional) Puts numbers next to heading/subheadings
+execute:
+  warning: false
+---
+
+```{r}
+library(readr)
+library(dplyr)
+library(ggplot2)
+library(car)
+library(MASS)
+```
+
+## Data set
+
+The housing prices dataset we use includes 1,734 observations and 16 variables of house prices and properties in Saratoga, New York, 2006.
+
+Source: <https://rdrr.io/cran/mosaicData/man/SaratogaHouses.html>
+
+```{r}
+
+data.raw = read_tsv("housing-prices-ge19.txt")
+
+# Rename the columns
+colnames(data.raw) <- c("price", "lotSize", "waterfront", "age", "landValue", 
+                        "newConstruction", "centralAir", "fuel", "heating", "sewer", 
+                        "livingArea", "pctCollege", "bedrooms", "fireplaces", 
+                        "bathrooms", "rooms", "test")
+
+# Drop the test indicator
+data.raw = data.raw[,-17]
+
+data.raw$fuel <- as.factor(data.raw$fuel)
+data.raw$heating <- as.factor(data.raw$heating)
+data.raw$sewer <- as.factor(data.raw$sewer)
+
+ggplot(data.raw, aes(x = price)) +
+  geom_histogram(aes(y = ..count..), bins = 30, fill = "skyblue", color = "black", alpha = 0.5) +
+  labs(title = "Histogram of House Prices", x = "Price", y = "Count") +
+  scale_x_continuous(labels = scales::label_number(scale = 1e-3, suffix = "K"))
+```
+
+## Collinearity
+
+```{r}
+full.model = lm(price ~ ., data = data.raw)
+alias(full.model)
+
+data.original = data.raw[,-8]
+full.model = lm(price ~ ., data = data.original)
+vif(full.model)
+```
+
+ccording to the results provided by alias, the “None” level of the heating variable has a perfect linear dependency with certain levels of the fuel variable (such as fuelNone, fuelSolar, fuelUnknown/Other, and fuelWood).
+
+This means that the relationship between these variables is completely determined, and the model cannot distinguish their individual contributions. This dependency may cause multicollinearity issues, affecting the model’s stability and interpretability.
+
+## Step-wise selection
+
+```{r Step-wise selection,include=FALSE}
+F.model = lm(price ~ ., data = data.original)
+N.model = lm(price ~ 1, data = data.original)
+F.model.logged = lm(log(price) ~ ., data = data.original)
+N.model.logged = lm(log(price) ~ 1, data = data.original)
+
+aic.back = step(F.model, direction = "backward", trace = 0)
+aic.forw <- step(N.model, scope = formula(F.model), direction = "forward", trace = 1)
+aic.both <- step(N.model, scope = formula(F.model), direction = "both", trace = 0)
+
+bic.back <- step(F.model, direction = "backward", k = log(nrow(data.original)), trace = 0)
+bic.forw <- step(N.model, scope = formula(F.model), direction = "forward", k = log(nrow(data.original)), trace = 0)
+bic.both <- step(N.model, scope = formula(F.model), direction = "both", k = log(nrow(data.original)), trace = 0)
+```
+
+### Comparison
+
+```{r}
+compare_models <- function(models) {
+  results <- sapply(models, function(model) {
+    c(AIC = AIC(model), 
+      BIC = BIC(model), 
+      Adj_R2 = summary(model)$adj.r.squared)
+  })
+  return(t(results))
+}
+
+model_comparison <- compare_models(list(AIC_Backward = aic.back, 
+                                        AIC_Forward = aic.forw,
+                                        AIC_Both = aic.both,
+                                        BIC_Backward = bic.back, 
+                                        BIC_Forward = bic.forw,
+                                        BIC_Both = bic.both))
+
+print(model_comparison)
+```
+
+Thus AIC is chosen to determine the variables.
+
+## Ordinary Model
+
+```{r}
+model.ordinary = aic.back
+summary(model.ordinary)
+```
+
+## Improvement: remove outliers
+
+
+```{r}
+
+# Step 1: Initial multiple regression
+model_with_pctCollege <- lm(price ~ lotSize + waterfront + age + landValue +
+                        	newConstruction + centralAir + heating + livingArea +
+                        	bedrooms + bathrooms + rooms + pctCollege, data = data.raw)
+
+# Step 2: Extract residuals and fitted values for the original model
+residuals_original <- residuals(model_with_pctCollege)
+fitted_values_original <- fitted(model_with_pctCollege)
+
+# Step 3: Define a threshold for outliers
+threshold <- 1.5 * sd(residuals_original)
+
+# Step 4: Identify outliers for price
+outliers <- abs(residuals_original) > threshold
+
+# Step 5: Plot the residuals of the original model and highlight outliers
+ggplot() +
+  geom_point(aes(x = fitted_values_original, y = residuals_original), color = 'blue') +
+  geom_point(data = data.raw[outliers, ], aes(x = fitted_values_original[outliers], y = residuals_original[outliers]), color = 'red', size = 2) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "black") +
+  ggtitle("Residual Plot: Original Model with Outlier") +
+  xlab("Fitted Values") +
+  ylab("Residuals") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5)) +
+  scale_x_continuous(labels = scales::comma, limits = c(min(fitted_values_original), max(fitted_values_original))) +
+  scale_y_continuous(labels = scales::comma, limits = c(min(residuals_original), max(residuals_original))) +
+  annotate("text", x = min(fitted_values_original), y = max(residuals_original), label = "Outliers", color = "red")
+
+# Step 6: Remove the outliers based on residuals
+cleaned_housing_data <- data.raw[!outliers, ]
+
+# Step 7: Refit the model on the cleaned data
+model_cleaned <- lm(price ~ lotSize + waterfront + age + landValue +
+                	newConstruction + centralAir + heating + livingArea +
+                	bedrooms + bathrooms + rooms + pctCollege, data = cleaned_housing_data)
+
+# Step 8: Extract residuals and fitted values for the cleaned model
+residuals_cleaned <- residuals(model_cleaned)
+fitted_values_cleaned <- fitted(model_cleaned)
+
+# Step 10: Plot the original regression model and cleaned model side by side for comparison
+
+# Plot for the original model
+ggplot(data.raw, aes(x = fitted_values_original, y = price)) +
+  geom_point(color = "blue", size = 1.5, alpha = 0.6) +  # Smaller points with transparency
+  geom_smooth(method = "lm", se = FALSE, color = "red", size = 1.2) +
+  ggtitle("Regression Line: Original Model") +
+  xlab("Fitted Values") +
+  ylab("Price") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5)) +
+  scale_x_continuous(labels = scales::comma, limits = c(min(fitted_values_original), max(fitted_values_original))) +
+  scale_y_continuous(labels = scales::comma, limits = c(min(data.raw$price), max(data.raw$price)))
+
+# Plot for the cleaned model
+ggplot(cleaned_housing_data, aes(x = fitted_values_cleaned, y = price)) +
+  geom_point(color = "blue", size = 1.5, alpha = 0.6) +  # Smaller points with transparency
+  geom_smooth(method = "lm", se = FALSE, color = "red", size = 1.2) +
+  ggtitle("Regression Line: Cleaned Model (After Removing Outliers)") +
+  xlab("Fitted Values") +
+  ylab("Price") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5)) +
+  scale_x_continuous(labels = scales::comma, limits = c(min(fitted_values_cleaned), max(fitted_values_cleaned))) +
+  scale_y_continuous(labels = scales::comma, limits = c(min(cleaned_housing_data$price), max(cleaned_housing_data$price)))
+
+```
+
+
+**Problem**: Extreme high or low-priced homes distorted our model, reducing its predictive accuracy.
+
+**Action**: Outliers beyond 1.5 standard deviations were removed to focus on typical homes.
+
+**Why Remove Outliers?**: By excluding extreme cases, the model reflects typical housing market behavior, leading to more dependable results.
+
+
+
+## Get the model.removed (cleaned data)
+
+```{r}
+# Load necessary libraries
+library(broom)
+library(dplyr)
+library(kableExtra)
+
+# Fit the model
+model_cleaned <- lm(price ~ lotSize + waterfront + age + landValue +
+                    newConstruction + centralAir + heating + livingArea +
+                    bedrooms + bathrooms + rooms + pctCollege, 
+                    data = cleaned_housing_data)
+
+# Get the summary of the model
+model_summary <- summary(model_cleaned)
+
+# Extract the coefficients and p-values using broom
+coeff_summary <- tidy(model_cleaned)
+
+# Select the necessary columns: term (predictor), estimate (coefficients), p.value
+important_coeffs <- coeff_summary %>%
+  dplyr::select(term, estimate, p.value)
+
+# Create a nice-looking table for coefficients
+important_coeffs %>%
+  kbl(caption = "Model Coefficients and P-values") %>%
+  kable_classic(full_width = F, html_font = "Cambria")
+
+# Extract R-squared and Adjusted R-squared from the model summary
+r_squared <- model_summary$r.squared
+adj_r_squared <- model_summary$adj.r.squared
+
+# Create a data frame for R-squared values
+r_squared_df <- data.frame(
+  Metric = c("R-squared", "Adjusted R-squared"),
+  Value = c(r_squared, adj_r_squared)
+)
+
+# Create a nice-looking table for R-squared values
+r_squared_df %>%
+  kbl(caption = "R-squared and Adjusted R-squared") %>%
+  kable_classic(full_width = F, html_font = "Cambria")
+
+
+```
+
+Through our regression analysis, we found three insignificant predictors: Heating (Hot Water), Heating (None), and Pct College. The rest were significant. For example:
+
+    Lot Size: A $9,603 increase per unit.
+    Waterfront: A $132,336 increase for waterfront properties.
+    Living Area: A $68 increase per square foot.
+
+These coefficients show how much the house price is expected to change with each unit increase in these features. The model’s R-squared is 0.78, meaning it explains 78% of the variation in house prices, showing a strong fit.
+
+
+## Reduce the complexity (model.removed.reduced)
+
+```{r}
+# Fit the new model without insignificant predictors
+model_cleaned_reduced <- lm(price ~ lotSize + waterfront + age + landValue +
+                    newConstruction + centralAir + livingArea +
+                    bedrooms + bathrooms + rooms, 
+                    data = cleaned_housing_data)
+
+# Get the summary of the reduced model
+model_summary_reduced <- summary(model_cleaned_reduced)
+
+# Extract the coefficients and p-values using broom
+coeff_summary_reduced <- tidy(model_cleaned_reduced)
+
+# Select the necessary columns: term (predictor), estimate (coefficients), p.value
+important_coeffs_reduced <- coeff_summary_reduced %>%
+  dplyr::select(term, estimate, p.value)
+
+# Create a nice-looking table for coefficients
+important_coeffs_reduced %>%
+  kbl(caption = "Reduced Model Coefficients and P-values") %>%
+  kable_classic(full_width = F, html_font = "Cambria")
+
+# Extract R-squared and Adjusted R-squared from the reduced model summary
+r_squared_reduced <- model_summary_reduced$r.squared
+adj_r_squared_reduced <- model_summary_reduced$adj.r.squared
+
+# Create a data frame for R-squared values
+r_squared_df_reduced <- data.frame(
+  Metric = c("R-squared", "Adjusted R-squared"),
+  Value = c(r_squared_reduced, adj_r_squared_reduced)
+)
+
+# Create a nice-looking table for R-squared values
+r_squared_df_reduced %>%
+  kbl(caption = "R-squared and Adjusted R-squared (Reduced Model)") %>%
+  kable_classic(full_width = F, html_font = "Cambria")
+
+```
+
+- We simplified the model by removing **insignificant predictors** that did not meaningfully impact house prices.
+    
+- This step helps focus on the most important variables, making the model easier to interpret and less prone to **overfitting**.
+
+- Although the **R-squared** dropped slightly to **0.779**, this is expected because the removed variables, while insignificant, still explained a small part of the variation.
+
+- The **Adjusted R-squared** remained nearly unchanged at **0.778**, showing the model is still strong and has better generalization with fewer variables.
+
+## **Diagnostic Plots: Residuals and QQ plot (assumption)**
+
+
+```{r}
+# Load necessary libraries
+library(ggplot2)
+library(gridExtra)
+
+# Model 1: Reduced model after removing outliers (no log transformation)
+model_cleaned_reduced <- lm(price ~ lotSize + waterfront + age + landValue +
+                            newConstruction + centralAir + livingArea +
+                            bedrooms + bathrooms + rooms, 
+                            data = cleaned_housing_data)
+
+# Model 2: Reduced model with log transformation on price
+model_cleaned_reduced_log <- lm(log(price) ~ lotSize + waterfront + age + landValue +
+                                newConstruction + centralAir + livingArea +
+                                bedrooms + bathrooms + rooms, 
+                                data = cleaned_housing_data)
+
+# Extract residuals and fitted values for both models
+residuals_cleaned_reduced <- residuals(model_cleaned_reduced)
+fitted_values_cleaned_reduced <- fitted(model_cleaned_reduced)
+
+residuals_cleaned_reduced_log <- residuals(model_cleaned_reduced_log)
+fitted_values_cleaned_reduced_log <- fitted(model_cleaned_reduced_log)
+
+# Plot 1: Residuals vs Fitted Plot (No Log Transformation)
+plot1 <- ggplot(cleaned_housing_data, aes(x = fitted_values_cleaned_reduced, y = residuals_cleaned_reduced)) +
+  geom_point(color = "grey") +
+  geom_hline(yintercept = 0, linetype = "solid", color = "dodgerblue", size = 1) +
+  ggtitle("Residuals vs Fitted (No Log Transformation)") +
+  xlab("Fitted Values") +
+  ylab("Residuals") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5))
+
+# Plot 2: QQ Plot (No Log Transformation)
+plot2 <- ggplot() +
+  geom_qq(aes(sample = residuals_cleaned_reduced), color = "grey") +
+  geom_qq_line(aes(sample = residuals_cleaned_reduced), color = "dodgerblue", size = 1) +
+  ggtitle("QQ Plot (No Log Transformation)") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5))
+
+# Plot 3: Residuals vs Fitted Plot (Log Transformed)
+plot3 <- ggplot(cleaned_housing_data, aes(x = fitted_values_cleaned_reduced_log, y = residuals_cleaned_reduced_log)) +
+  geom_point(color = "grey") +
+  geom_hline(yintercept = 0, linetype = "solid", color = "dodgerblue", size = 1) +
+  ggtitle("Residuals vs Fitted (Log Transformed)") +
+  xlab("Fitted Values") +
+  ylab("Residuals") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5))
+
+# Plot 4: QQ Plot (Log Transformed)
+plot4 <- ggplot() +
+  geom_qq(aes(sample = residuals_cleaned_reduced_log), color = "grey") +
+  geom_qq_line(aes(sample = residuals_cleaned_reduced_log), color = "dodgerblue", size = 1) +
+  ggtitle("QQ Plot (Log Transformed)") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5))
+
+# Arrange the four plots in a 2x2 grid
+grid.arrange(plot1, plot2, plot3, plot4, ncol = 2)
+
+```
+The model struggled with heteroscedasticity and non-normality, as seen in the deviations in the QQ plot.
+
+After Log Transformation:
+
+The log transformation significantly improved the model by stabiliing the residual variance and improving the normality of residuals. This suggests that the log transformation led to better model performance and more accurate predictions. However, the distribution still isn't perfectly normal, likely due to remaining outliers or extreme values that continue to affect the tails of the distribution. Nonetheless, the model fit is much better overall.
+
+
+## Show examples we tried log trans on price (cleaned data)
+
+Model Descriptions
+
+- **Model 1**: Original Model
+- **Model 2**: Original Model (No Outliers)
+- **Model 3**: Reduced Model (No Outliers)
+- **Model 4**: Reduced Model (No Outliers, Log Transformed)
+
+```{r}
+# Step 1: Fit the original model (all variables, no outliers removed)
+model_original <- lm(price ~ lotSize + waterfront + age + landValue +
+                     newConstruction + centralAir + heating + livingArea +
+                     bedrooms + bathrooms + rooms + pctCollege, data = data.raw)
+
+# Step 2: Remove outliers based on residuals from the original model
+residuals_original <- residuals(model_original)
+threshold_original <- 1.5 * sd(residuals_original)
+outliers_original <- abs(residuals_original) > threshold_original
+data_no_outliers <- data.raw[!outliers_original, ]
+
+# Step 3: Fit the original model after removing outliers
+model_original_no_outliers <- lm(price ~ lotSize + waterfront + age + landValue +
+                                  newConstruction + centralAir + heating + livingArea +
+                                  bedrooms + bathrooms + rooms + pctCollege, data = data_no_outliers)
+
+# Step 4: Fit the reduced model (removed some variables) after removing outliers
+model_reduced_no_outliers <- lm(price ~ lotSize + waterfront + age + landValue +
+                                newConstruction + centralAir + livingArea +
+                                bedrooms + bathrooms + rooms, data = data_no_outliers)
+
+# Step 5: Fit the reduced model with log-transformed price after removing outliers
+model_reduced_no_outliers_log <- lm(log(price) ~ lotSize + waterfront + age + landValue +
+                                    newConstruction + centralAir + livingArea +
+                                    bedrooms + bathrooms + rooms, data = data_no_outliers)
+
+# Step 6: Summarize all models
+summary_original <- summary(model_original)
+summary_original_no_outliers <- summary(model_original_no_outliers)
+summary_reduced_no_outliers <- summary(model_reduced_no_outliers)
+summary_reduced_no_outliers_log <- summary(model_reduced_no_outliers_log)
+
+# Create a comparison table with formatted values
+comparison_table <- data.frame(
+  Statistic = c("R-squared", "Adjusted R-squared", "Residual Std. Error", "F-statistic", "P-value (F-statistic)"),
+  `Model 1` = c(
+    formatC(summary_original$r.squared, format = "f", digits = 4),
+    formatC(summary_original$adj.r.squared, format = "f", digits = 4),
+    formatC(summary_original$sigma, format = "f", digits = 2),
+    formatC(summary_original$fstatistic[1], format = "f", digits = 2),
+    formatC(pf(summary_original$fstatistic[1], summary_original$fstatistic[2], summary_original$fstatistic[3], lower.tail = FALSE), format = "f", digits = 5)
+  ),
+  `Model 2` = c(
+    formatC(summary_original_no_outliers$r.squared, format = "f", digits = 4),
+    formatC(summary_original_no_outliers$adj.r.squared, format = "f", digits = 4),
+    formatC(summary_original_no_outliers$sigma, format = "f", digits = 2),
+    formatC(summary_original_no_outliers$fstatistic[1], format = "f", digits = 2),
+    formatC(pf(summary_original_no_outliers$fstatistic[1], summary_original_no_outliers$fstatistic[2], summary_original_no_outliers$fstatistic[3], lower.tail = FALSE), format = "f", digits = 5)
+  ),
+  `Model 3` = c(
+    formatC(summary_reduced_no_outliers$r.squared, format = "f", digits = 4),
+    formatC(summary_reduced_no_outliers$adj.r.squared, format = "f", digits = 4),
+    formatC(summary_reduced_no_outliers$sigma, format = "f", digits = 2),
+    formatC(summary_reduced_no_outliers$fstatistic[1], format = "f", digits = 2),
+    formatC(pf(summary_reduced_no_outliers$fstatistic[1], summary_reduced_no_outliers$fstatistic[2], summary_reduced_no_outliers$fstatistic[3], lower.tail = FALSE), format = "f", digits = 5)
+  ),
+  `Model 4` = c(
+    formatC(summary_reduced_no_outliers_log$r.squared, format = "f", digits = 4),
+    formatC(summary_reduced_no_outliers_log$adj.r.squared, format = "f", digits = 4),
+    formatC(summary_reduced_no_outliers_log$sigma, format = "f", digits = 2),
+    formatC(summary_reduced_no_outliers_log$fstatistic[1], format = "f", digits = 2),
+    formatC(pf(summary_reduced_no_outliers_log$fstatistic[1], summary_reduced_no_outliers_log$fstatistic[2], summary_reduced_no_outliers_log$fstatistic[3], lower.tail = FALSE), format = "f", digits = 5)
+  )
+)
+
+# Proceed with kable
+kbl(comparison_table,) %>%
+  kable_styling(full_width = FALSE, bootstrap_options = c("striped", "hover", "condensed", "responsive")) %>%
+  column_spec(1, bold = TRUE, width = "4cm") %>%
+  column_spec(2:5, width = "4cm")
+
+
+```
+
+### Summary of Model Performance
+
+- **Model 1**: 
+  - Explains **65.49%** of the variance.
+  - High residual standard error.
+  
+- **Model 2**: 
+  - After removing outliers and insignificant predictors.
+  - Explains **78.22%** of the variance with lower error.
+  - Best performing model.
+
+- **Model 3**: 
+  - Explains **77.99%** of the variance.
+  - Strong performance with acceptable error.
+
+- **Model 4**: 
+  - Uses log transformation to correct for non-normality.
+  - Explains **69.55%** of the variance, but residual error appears incorrect.
+
+- **Overall Note**: 
+  - Insignificant predictors were removed to improve model accuracy.
+  
+```{r}
+# Step 1: Fit the original model (all variables, no outliers removed)
+model_original <- lm(price ~ lotSize + waterfront + age + landValue +
+                     newConstruction + centralAir + heating + livingArea +
+                     bedrooms + bathrooms + rooms + pctCollege, data = data.raw)
+
+# Step 2: Remove outliers based on residuals from the original model
+residuals_original <- residuals(model_original)
+threshold_original <- 1.5 * sd(residuals_original)
+outliers_original <- abs(residuals_original) > threshold_original
+data_no_outliers <- data.raw[!outliers_original, ]
+
+# Step 3: Fit the original model after removing outliers
+model_original_no_outliers <- lm(price ~ lotSize + waterfront + age + landValue +
+                                  newConstruction + centralAir + heating + livingArea +
+                                  bedrooms + bathrooms + rooms + pctCollege, data = data_no_outliers)
+
+# Step 4: Fit the reduced model (removed some variables) after removing outliers
+model_reduced_no_outliers <- lm(price ~ lotSize + waterfront + age + landValue +
+                                newConstruction + centralAir + livingArea +
+                                bedrooms + bathrooms + rooms, data = data_no_outliers)
+
+# Step 5: Fit the reduced model with log-transformed price after removing outliers
+model_reduced_no_outliers_log <- lm(log(price) ~ lotSize + waterfront + age + landValue +
+                                    newConstruction + centralAir + livingArea +
+                                    bedrooms + bathrooms + rooms, data = data_no_outliers)
+
+# Step 6: Summarise all models
+summary_original <- summary(model_original)
+summary_original_no_outliers <- summary(model_original_no_outliers)
+summary_reduced_no_outliers <- summary(model_reduced_no_outliers)
+summary_reduced_no_outliers_log <- summary(model_reduced_no_outliers_log)
+
+comparison_table <- data.frame(
+  Statistic = c("R-squared", "Adjusted R-squared", "Residual Std. Error", "F-statistic", "P-value (F-statistic)"),
+  `Model 1` = c(
+    summary_original$r.squared,
+    summary_original$adj.r.squared,
+    summary_original$sigma,
+    summary_original$fstatistic[1],
+    pf(summary_original$fstatistic[1], summary_original$fstatistic[2], summary_original$fstatistic[3], lower.tail = FALSE)
+  ),
+  `Model 2` = c(
+    summary_original_no_outliers$r.squared,
+    summary_original_no_outliers$adj.r.squared,
+    summary_original_no_outliers$sigma,
+    summary_original_no_outliers$fstatistic[1],
+    pf(summary_original_no_outliers$fstatistic[1], summary_original_no_outliers$fstatistic[2], summary_original_no_outliers$fstatistic[3], lower.tail = FALSE)
+  ),
+  `Model 3` = c(
+    summary_reduced_no_outliers$r.squared,
+    summary_reduced_no_outliers$adj.r.squared,
+    summary_reduced_no_outliers$sigma,
+    summary_reduced_no_outliers$fstatistic[1],
+    pf(summary_reduced_no_outliers$fstatistic[1], summary_reduced_no_outliers$fstatistic[2], summary_reduced_no_outliers$fstatistic[3], lower.tail = FALSE)
+  ),
+  `Model 4` = c(
+    summary_reduced_no_outliers_log$r.squared,
+    summary_reduced_no_outliers_log$adj.r.squared,
+    summary_reduced_no_outliers_log$sigma,
+    summary_reduced_no_outliers_log$fstatistic[1],
+    pf(summary_reduced_no_outliers_log$fstatistic[1], summary_reduced_no_outliers_log$fstatistic[2], summary_reduced_no_outliers_log$fstatistic[3], lower.tail = FALSE)
+  )
+)
+
+# Proceed with kable
+kbl(comparison_table, caption = "Key Metrics Comparison: Model 1 to Model 4") %>%
+  kable_styling(full_width = FALSE, bootstrap_options = c("striped", "hover", "condensed", "responsive")) %>%
+  column_spec(1, bold = TRUE, width = "4cm") %>%
+  column_spec(2:5, width = "4cm")
+```
+
+
+
+## Prediction - method, subset into training and testing
+
+CI, 0.95, apply to all 3 models.
+
+## Prediction - compare the result
+
+## Result - the best model
+
+After this step, we get the best model (`model.removed.reduced)`
+
+reasons: R squared, assumptions, prediction accuracy
+
+## Discussion - distinguish 3 diff price range
+
+We use quantile to split the original data into underpriced, normally priced, and overpriced.
+
+HOW
+
+## Discussion - Compare prediction result
+
+## Conclusion - talk about everything

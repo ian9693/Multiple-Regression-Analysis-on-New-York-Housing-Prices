@@ -1,0 +1,1008 @@
+---
+title: "Multiple Regression Analysis:              Predicting Housing Prices"
+subtitle: "Group L15G03"
+author: "Yuhan Cheng, Ian Kim, Vicii Sun, Cheng Jin"
+format:
+  revealjs:
+    auto-slide: 20000
+    slide-number: true
+    show-slide-number: all
+    embed-resources: true
+    theme: [default, "sydney.scss"]
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{r setup, include=FALSE}
+library(readr)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(car)
+library(MASS)
+library(knitr)
+library(kableExtra)
+library(gridExtra)
+library(scales)
+library(lmtest)
+library(caret)
+library(tibble)
+
+# Read in the raw data
+data.raw = read_tsv("housing-prices-ge19.txt")
+colnames(data.raw) <- c("price", "lotSize", "waterfront", "age", "landValue", 
+                        "newConstruction", "centralAir", "fuel", "heating", "sewer", 
+                        "livingArea", "pctCollege", "bedrooms", "fireplaces", 
+                        "bathrooms", "rooms", "test")
+
+# Remove the test column
+data.raw = data.raw[,-17]
+
+
+
+data.raw$fuel <- as.factor(data.raw$fuel)
+data.raw$heating <- as.factor(data.raw$heating)
+data.raw$sewer <- as.factor(data.raw$sewer)
+
+title_size <- 16
+
+# Color theme
+color.navy <- "#1C5F9E"  # navy blue (main color)
+color.lightblue <- "#A7C6E5"  # light blue (for histogram fill)
+color.red <- "#e64626"
+color.orange <- "#FFB800"  # orange (for density line)
+color.teal <- "#20B2AA"  # teal (for mean line)
+color.text <- "#424242"  # dark gray (for text)
+```
+
+## Project Overview
+
+> [How can we build a]{.blue} [**multiple regression**]{.red} [model which can accurately predict real world house]{.blue} [prices]{.red} [from the given dataset?]{.blue}
+
+1.  [Identify]{.blue} [key factors]{.red} influencing house prices from numerous variables
+
+2.  [Develop]{.blue} a model providing [practical insights]{.red} for real estate decisions
+
+<br>
+
+::: columns
+::: {.column width="40%"}
+### Why It Matters
+
+-   Everyone cares about house [price]{.red}
+-   Prediction helps with [decisions]{.red}
+-   [Opportunity]{.red} to temper our data analysis skills
+:::
+
+::: {.column width="10%"}
+:::
+
+::: {.column width="50%"}
+### Our Goals
+
+1.  A [reliable]{.red} mult-regression model for house price prediction
+2.  Identify [key factors]{.red} influences price
+3.  Provide insights in the real estate market
+:::
+:::
+
+## Saratoga Housing Price Dataset
+
+::: columns
+::: {.column width="50%"}
+-   1,734 observations.
+-   15 independent variables.
+-   [Right-skewed]{.red} distribution.
+
+```{r fig.width=6, fig.height=6,echo=FALSE}
+
+# statistics
+q1 <- quantile(data.raw$price, 0.25)
+q3 <- quantile(data.raw$price, 0.75)
+iqr <- q3-q1
+mean_price <- mean(data.raw$price)
+
+p1 <- ggplot(data.raw, aes(x = price)) +
+  # shadow
+  geom_rect(aes(xmin = q3 + 1.5 * iqr, xmax = Inf, ymin = 0, ymax = Inf), fill = color.lightblue, alpha = 0.2) +
+  # histogram
+  geom_histogram(aes(y = ..density..), bins = 50, fill = color.lightblue, color = color.navy, alpha = 0.7) +
+  # density curve
+  geom_density(color = color.red, size = 1) +
+  # vertical line for mean price
+  geom_vline(aes(xintercept = mean_price), color = color.red, linetype = "dashed", size = 1) +
+  # annotation for mean
+  annotate("text", x = mean_price, y = max(density(data.raw$price)$y),
+           label = paste("Mean =", scales::dollar(round(mean_price/1000,1), suffix = "K")),
+           hjust = -0.1, vjust = 1, color = color.red, size = 4) +
+  # annotation for outliers
+  annotate("text", x = q3 + 1.6 *iqr, y = max(density(data.raw$price)$y) * 0.5,
+           label = "<- Potential Outliers Range: \n     price > upper bound",
+           hjust = 0, vjust = 1, color = color.red, size = 4, fontface = "italic") +
+  labs(title = "Figure 1: Distribution of House Prices",
+       x = "Price", y = "Density") +
+  scale_x_continuous(labels = scales::dollar_format(scale = 1/1000, suffix = "K")) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 14, hjust = 0.5, color = color.text),
+    axis.title = element_text(size = 12, color = color.text),
+    axis.text = element_text(size = 10, color = color.text),
+    panel.grid.major = element_line(color = "gray90"),
+    panel.grid.minor = element_line(color = "gray95"),
+    plot.background = element_rect(fill = "white", color = NA),
+    panel.background = element_rect(fill = "white", color = NA)
+  )
+
+
+print(p1)
+```
+:::
+
+::: {.column width="50%"}
+```{r echo=FALSE}
+price_summary <- data.raw %>%
+  summarise(
+    `Price Range` = paste0(format(round(min(price)/1000, 1), big.mark=","), "K - ", format(round(max(price)/1000, 1), big.mark=","), "K"),
+    `Upper bound` = paste0(format(round((q3 + 1.5 * iqr)/1000, 1), big.mark=","), "K"),
+    Median = paste0(format(round(median(price)/1000, 1), big.mark=","), "K"),
+    Mean = paste0(format(round(mean(price)/1000, 1), big.mark=","), "K"),
+    `Std Dev` = paste0(format(round(sd(price)/1000, 1), big.mark=","), "K")
+  )
+
+# create table
+price_summary_table <- price_summary %>%
+  kbl(caption = "Table 1: Price Summary Statistics", align = "c") %>%
+  kable_styling(full_width = TRUE, font_size = 17) %>%
+  column_spec(1, width = "25%") %>%
+  column_spec(2, width = "30%") %>%
+  column_spec(3, width = "15%") %>%
+  column_spec(4, width = "15%") %>%
+  column_spec(5, width = "15%") %>%
+  row_spec(0, bold = TRUE, color = "white", background = "#1C5F9E")
+# display table
+price_summary_table
+```
+
+```{r}
+#| echo: false
+#| results: asis
+
+# Content for variable dictionary
+variable_explanation <- data.frame(
+  Original = c("Price", "Lot.Size", "Waterfront", "Age", "Land.Value", 
+                    "New.Construct", "Central.Air", "Fule.Type", "Heat.Type", "Sewer.Type", 
+                    "Living.Area", "Pct.College", "Bedrooms", "Fireplaces", 
+                    "Bathrooms", "Rooms"),
+  Renamed = c("price", "lotSize", "waterfront", "age", "landValue", 
+               "newConstruction", "centralAir","fuel", "heating", "sewer", 
+               "livingArea", "pctCollege", "bedrooms", "fireplaces", 
+               "bathrooms", "rooms"),
+  Type = c("num", "num", "binary", "num", "num", 
+           "binary", "binary","factor", "factor", "factor", 
+           "num", "num", "num", "num", 
+           "num", "num"),
+  Description = c("House price ($)", "Lot size (acres)", "Waterfront property", 
+                  "House age (years)", "Land value ($)", "New construction", 
+                  "Central air conditioning","Fuel used for heating",
+                  "Heating system type", "Sewer system type", 
+                  "Living area (sq ft)", "% college graduates in neighborhood", 
+                  "Number of bedrooms", "Number of fireplaces", 
+                  "Number of bathrooms", "Total number of rooms")
+)
+
+var_table <- variable_explanation %>%
+  kbl(caption = "Table 2: Variable Dictionary",
+      align = c("l", "l", "c", "l")) %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = TRUE, 
+                font_size = 14) %>%
+  column_spec(1, width = "10em", bold = TRUE) %>%
+  column_spec(2, width = "10em", color = color.navy) %>%
+  column_spec(3, width = "6em", italic = TRUE) %>%
+  column_spec(4, width = "20em") %>%
+  row_spec(0, bold = TRUE, color = "white", background = color.navy) %>%
+  add_header_above(c(" " = 4), bold = TRUE, font_size = title_size)
+
+var_table
+```
+:::
+:::
+
+## Pre-process
+
+Before we dig into the model construction, we use the `alias()` function to identify and eliminate complete multicollinearity.
+
+```{r}
+#| code-fold: show
+alias(lm(price ~ ., data = data.raw))
+```
+
+::: callout-note
+### [Result:]{.red}
+
+`heatingNone` shows perfect correlation with certain fuel types.
+:::
+
+[Note:]{.blue} Complete multicollinearity will be denoted as `1` between two variables.
+
+## Collinearity Check: `vif()`
+
+::: columns
+After removing the problematic variable [~~`fuel`~~]{.red}, the `VIF (Variance Inflation Factor)` is checked for reinsurance.
+
+```{r}
+data.original = data.raw[, -which(names(data.raw) == "fuel")]
+full.model = lm(price ~ ., data = data.original)
+```
+
+<br>
+
+::: {.column width="40%"}
+```{r}
+#| code-fold: show
+vif_result = vif(full.model)
+vif_result
+```
+:::
+
+::: {.column width="60%"}
+### Results:
+
+-   VIF values \< 5: No severe multicollinearity detected.
+-   Highest VIF: `livingArea` (4.17), indicating [moderate]{.blue} correlation.
+
+<br>
+
+### Next step:
+
+Proceed with `full.model` for step-wise selection.
+:::
+:::
+
+## Variable Selection
+
+In order to extract the most influential independent variables that affect the price, we employed both AIC (Akaike) and BIC (Bayesian) methods.
+
+```{r, include=FALSE}
+full.model = lm(price ~ ., data = data.original)
+null.model = lm(price ~ 1, data = data.original)
+
+aic.back = step(full.model, direction = "backward", trace = 0)
+aic.forw <- step(null.model, scope = formula(full.model), direction = "forward", trace = 1)
+aic.both <- step(null.model, scope = formula(full.model), direction = "both", trace = 0)
+
+bic.back <- step(full.model, direction = "backward", k = log(nrow(data.original)), trace = 0)
+bic.forw <- step(null.model, scope = formula(full.model), direction = "forward", k = log(nrow(data.original)), trace = 0)
+bic.both <- step(null.model, scope = formula(full.model), direction = "both", k = log(nrow(data.original)), trace = 0)
+
+compare_models <- function(models) {
+  results <- sapply(models, function(model) {
+    c(AIC = AIC(model), 
+      BIC = BIC(model), 
+      Adj_R2 = summary(model)$adj.r.squared)
+  })
+  return(t(results))
+}
+
+stepwise_comparison <- compare_models(list(AIC_Backward = aic.back,
+                                        AIC_Forward = aic.forw,
+                                        AIC_Both = aic.both,
+                                        BIC_Backward = bic.back,
+                                        BIC_Forward = bic.forw,
+                                        BIC_Both = bic.both))
+```
+
+<br>
+
+### Approach
+
+1.  We start from the `full.model` and the `null.model` (intercept only).
+2.  Applied directions including `"backward"`, `"forward"` and `"both"`.
+3.  Evaluate the results regarding to `AIC`, `BIC` and `adjusted R-squared`.
+
+```{r echo=FALSE}
+stepwise_comparison_table <- stepwise_comparison %>%
+  as.data.frame() %>%
+  rownames_to_column("Model") %>%
+  kbl(caption = "Table 3: Stepwise Regression Model Comparison", 
+      align = "c",
+      col.names = c("Model", "AIC", "BIC", "Adjusted R-squared"),
+      digits = c(0, 2, 2, 4)) %>%
+  kable_styling(full_width = TRUE, font_size = 17) %>%
+  column_spec(1, width = "25%") %>%
+  column_spec(2, width = "25%") %>%
+  column_spec(3, width = "25%") %>%
+  column_spec(4, width = "25%") %>%
+  row_spec(0, bold = TRUE, color = "white", background = "#1C5F9E") %>%
+  row_spec(1:3, background = "#E6F3FF") %>% 
+  row_spec(1, color = "red", bold = TRUE) 
+
+
+# 显示表格
+stepwise_comparison_table
+```
+
+## Model Selection Summary
+
+1.  AIC models (Backward, Forward, Both) show **identical performance**:
+    -   Same variable selection
+2.  AIC models slightly outperform BIC models in `Adj_R2`
+
+<br>
+
+### Baseline Model
+
+We set the `aic.back` model as the [**baseline model**]{.red}, regarding to its [*lower*]{.blue} information criterion score and the [*highest adjusted R-squared*]{.blue}.
+
+Since we haven't apply any other *special process* to this model, we name it the `ordinary.model`.
+
+```{r}
+ordinary.model = aic.back
+print(ordinary.model$call)
+```
+
+## Variable Reduction `p-value`
+
+::: columns
+::: {.column width="60%"}
+```{r,echo=FALSE}
+library(broom)
+library(dplyr)
+library(kableExtra)
+
+# Fit 
+ordinary.model <- lm(price ~ lotSize + waterfront + age + landValue +
+                     newConstruction + centralAir + heating+ livingArea + bedrooms +
+                     bathrooms + rooms, 
+                     data = data.raw)
+
+# summary
+model_summary <- summary(ordinary.model)
+
+# Extract the coefficients and p-values using broo
+coeff_summary <- tidy(ordinary.model)
+
+# Add significance label to coefficients
+coeff_summary <- coeff_summary %>%
+  mutate(Significance = ifelse(p.value <= 0.05, "Significant", "Insignificant"))
+
+# Extract R-squared and Adjusted R-squared 
+r_squared <- model_summary$r.squared
+adj_r_squared <- model_summary$adj.r.squared
+
+# Create a data frame for R-squared values
+r_squared_df <- data.frame(
+  term = c("R-squared", "Adjusted R-squared"),
+  estimate = c(r_squared, adj_r_squared),
+  std.error = NA,
+  statistic = NA,
+  p.value = NA,
+  Significance = "Model Summary"
+)
+
+# Combine coefficients with R-squared values
+combined_table <- bind_rows(coeff_summary, r_squared_df)
+
+#combined table
+combined_table %>%
+  kbl(caption = "Model Coefficients and R-squared Values") %>%
+  kable_classic(full_width = F, html_font = "Cambria") %>%
+  kable_styling(font_size = 12)   %>%
+  column_spec(6, color = ifelse(combined_table$Significance == "Insignificant", "red", "black"))
+
+
+```
+:::
+
+::: {.column width="40%"}
+::: callout-tip
+### Is this the optimal selection?
+
+While AIC-based variable selection seeks a balance between model fitness and complexity
+
+It doesn't account for [practical considerations]{.blue} or domain knowledge.
+:::
+:::
+:::
+
+1.  Variables with [**p \> 0.05**]{.red} are statistically [**insignificant**]{.red}:
+
+    -   [`heating`]{.red} will be [**removed**]{.blue} to avoid unnecessary complexity.
+
+    ```{r}
+    reduced.model <- lm(price ~ lotSize + waterfront + age + landValue +
+                         newConstruction + centralAir + livingArea + bedrooms +
+                         bathrooms + rooms, 
+                         data = data.raw)
+    ```
+
+2.  The reduced model focuses on variables with [**p ≤ 0.05**]{.red}, ensuring that all retained predictors have a [**significant impact**]{.red} on the model.
+
+## Variable Reduction `drop1()`
+
+::: columns
+::: {.column width="60%"}
+```{r,echo=FALSE}
+
+drop_results <- drop1(reduced.model, test = "F")
+print(drop_results)
+
+```
+:::
+
+::: {.column width="40%"}
+```{r echo=FALSE}
+
+table_data <- data.frame(
+  Variable = row.names(drop_results),
+  AIC = drop_results$AIC,
+  Significance = ifelse(drop_results$`Pr(>F)` < 0.001, "***",
+                 ifelse(drop_results$`Pr(>F)` < 0.01, "**",
+                 ifelse(drop_results$`Pr(>F)` < 0.05, "*", ""))),
+  AIC_Change = drop_results$AIC - drop_results$AIC[1],  # column row
+  stringsAsFactors = FALSE
+)
+
+table_data <- table_data[table_data$Variable != "<none>", ]
+
+# rank by AIC change
+table_data <- table_data %>% arrange(AIC_Change)
+
+# create table
+aic_table <- table_data %>%
+  kbl(caption = "Ranked by less AIC change", 
+      col.names = c("Variable", "AIC", "Signif.", "AIC Change"),
+      align = "c",
+      digits = c(0, 2, 0, 2)) %>%
+  kable_styling(full_width = FALSE, font_size = 14) %>%
+  column_spec(1, width = "25%") %>%
+  column_spec(2, width = "25%") %>%
+  column_spec(3, width = "25%") %>%
+  column_spec(4, width = "25%") %>%
+  row_spec(0, bold = TRUE, color = "white", background = "#1C5F9E") %>%
+row_spec(1:3, bold = TRUE, color = "red",background = "#E6F3FF")
+
+# display table
+aic_table
+```
+:::
+:::
+
+```{r}
+reduced.model <- lm(price ~ lotSize + waterfront + landValue +newConstruction + centralAir 
+                    + livingArea +bathrooms, data = data.raw)
+```
+
+-   [**Minimal Impact:**]{.blue} `Bedrooms`, `age`, and `rooms` showed the [smallest AIC changes]{.red} (7.00, 7.85, 8.81), indicating their relatively minor contribution to the model's explanatory power.
+-   [**Model Simplification:**]{.blue} Removing these variables reduces [complexity]{.red} while maintaining most of the predictive power.
+-   [**Reducing Redundancy:**]{.blue} Elimination of these variables likely [decreases multicollinearity]{.red}, as they may share information with other predictors like `livingArea` or `newConstruction`.
+
+## Assumptions Check
+
+```{r diagnostic function,include=FALSE}
+
+assumption_plots <- function(model, title = "Diagnostic Plots") {
+  # Extract model information
+  residuals <- resid(model)
+  fitted_values <- fitted(model)
+  std_residuals <- rstandard(model)
+  
+  # 1. Residuals vs Fitted
+  p1 <- ggplot(data.frame(fitted = fitted_values, residuals = residuals), aes(x = fitted, y = residuals)) +
+    geom_point(alpha = 0.5, color = color.navy) +
+    geom_smooth(method = "loess", se = FALSE, color = "red") +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "blue") +
+    labs(title = "Residuals vs Fitted",
+         x = "Fitted values", 
+         y = "Residuals") +
+    theme_minimal()
+
+  # 2. Normal Q-Q Plot
+  p2 <- ggplot(data.frame(std_residuals = std_residuals), aes(sample = std_residuals)) +
+    stat_qq(alpha = 0.5, color = color.navy) +
+    stat_qq_line(color = "red") +
+    labs(title = "Normal Q-Q Plot",
+         x = "Theoretical Quantiles", 
+         y = "Standardized Residuals") +
+    theme_minimal()
+
+  # Combine plots
+  grid.arrange(p1, p2, ncol = 2, top = title)
+
+  # Return invisibly
+  invisible(list(p1 = p1, p2 = p2))
+}
+
+```
+
+::: columns
+::: {.column width="70%"}
+```{r}
+assumption_plots(reduced.model)
+```
+:::
+
+::: {.column width="30%"}
+### Key Observations:
+
+1.  Non-linearity: Curved pattern in [***Residuals vs Fitted***]{.blue} plot
+
+2.  Heteroscedasticity: [***Funnel shape***]{.blue}, increasing spread at higher fitted values
+
+3.  Non-normality: Heavy tails in [***Q-Q plot***]{.blue}, especially at upper end
+:::
+
+::: callout-tip
+### Can we fit it better to meet assumptions?
+
+These issues suggest the need for a transformation of the response variable (`price`) to improve model fit and meet regression assumptions.
+:::
+:::
+
+## Log transformation
+
+::: columns
+::: {.column width="70%"}
+```{r}
+
+reduced.model.logged <- lm(log(price) ~ lotSize + waterfront + landValue +newConstruction + centralAir 
+                    + livingArea +bathrooms, 
+                    data = data.original)
+```
+
+```{r echo=FALSE}
+assumption_plots(reduced.model.logged)
+```
+:::
+
+::: {.column width="30%"}
+### What's different?
+
+-   [***More linearised upper end***]{.red}, but non-normality remains.
+-   [***Reduced heteroscedasticity***]{.red}, but some variance issues persist.
+-   Still [***not optimal***]{.red} for a perfect fit.
+:::
+
+::: callout-tip
+### What can be done?
+
+The price distribution is [***right-skewed***]{.red}, with a few high-priced properties significantly impacting model performance. Removing outliers could reduce their impact.
+:::
+:::
+
+## Discussion: removing inflential outliers by [*Cook's distance*]{.red}
+
+-   Measures the [impact]{.red} of each observation on a regression model.
+-   Quantifies how much the model’s coefficients change when an observation is removed.
+-   Larger values indicate more influential observations.
+
+<br>
+
+::: columns
+::: {.column width="60%"}
+```{r fig.height = 6,echo=FALSE}
+# Calculate Cook's Distance and define threshold
+cooks_d <- cooks.distance(reduced.model.logged)
+threshold <- 4 / nrow(data.original)
+# 在原始数据框中加入 Cook's Distance 列
+data.categorized <- data.original %>%
+  mutate(cooks_distance = cooks_d,
+         is_outlier = cooks_d > threshold)
+
+# 创建去除异常点后的数据集 data.cleaned
+data.cleaned <- filter(data.categorized, !is_outlier)
+
+# 绘制基于 reduced.model.logged 的回归图，并使用 Cook's Distance 标注异常点
+p2 <- ggplot(data.categorized, aes(x = fitted(reduced.model.logged), y = price, color = is_outlier)) +
+  geom_point(size = 1.5, alpha = 0.6) +  # 使用较小的透明点
+  geom_smooth(method = "lm", se = FALSE, color = color.red, size = 1.2) +  # 回归线
+  ggtitle("Regression Line: log-transformed Model with Cook's Distance Outliers") +  # 图标题
+  xlab("Fitted Values") +  # x轴标签
+  ylab("Price") +  # y轴标签
+  theme_minimal() +  # 简洁的主题
+  theme(
+    plot.title = element_text(size = 20, hjust = 0.5, color = color.text),  # 标题样式
+    axis.title = element_text(size = 12, color = color.text),  # 坐标轴标题样式
+    axis.text = element_text(size = 10, color = color.text),  # 坐标轴文本样式
+    panel.grid.major = element_line(color = "gray90"),  # 网格线主色
+    panel.grid.minor = element_line(color = "gray95"),  # 网格线次色
+    plot.background = element_rect(fill = "white", color = NA),  # 背景色
+    panel.background = element_rect(fill = "white", color = NA),  # 面板背景色
+    legend.position = "none"
+  ) +
+  scale_color_manual(values = c("TRUE" = color.red, "FALSE" = color.lightblue), 
+                     labels = c("TRUE" = "Outlier", "FALSE" = "Normal")) +  # 自定义颜色与图例
+  scale_x_continuous(labels = scales::comma) +  # 使用标准逗号格式，不做任何货币或单位转换
+  scale_y_continuous(labels = scales::dollar_format(scale = 1/1000, suffix = "K"))  # y轴以千为单位，使用货币格式
+
+# 绘制去除异常点后的分布图
+p3 <- ggplot(data.cleaned, aes(x = price)) +
+  geom_histogram(aes(y = ..density..), bins = 50, fill = color.lightblue, color = color.navy, alpha = 0.7) +
+  geom_density(color = color.red, size = 1) +
+  scale_x_continuous(labels = dollar_format()) +
+  labs(title = "Distribution of House Prices (After Removing Outliers)",
+       subtitle = paste("Number of houses:", nrow(data.cleaned)),
+       x = "Price",
+       y = "Density") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    plot.subtitle = element_text(hjust = 0.5)
+  )
+p2
+```
+:::
+
+::: {.column width="40%"}
+::: callout-tip
+### It helps with...
+
+-   Identifying outliers or influential data points that can [**distort**]{.red} the model.
+
+-   Ensures a more [*accurate and reliable*]{.red} regression.
+:::
+:::
+:::
+
+------------------------------------------------------------------------
+
+### How the Cook's Distance works?
+
+#### [Key Idea:]{.red}
+
+Larger Cook’s Distance values indicate that a specific observation has a significant impact on the model.
+
+```{r}
+# Calculate Cook's Distance and define threshold
+cooks_d <- cooks.distance(reduced.model.logged)
+threshold <- 4 / nrow(data.original)
+```
+
+::: callout-tip
+### Leverage + Residuals:
+
+-   Combines how far an observation is from other data points ([**leverage**]{.blue}) and how large its error is ([**residual**]{.blue}).
+:::
+
+::: callout-tip
+### Rule of Thumb:
+
+-   Observations with Cook’s Distance \> 4/n (where n is the number of observations) are considered influential.\
+:::
+
+## Assumption diagnostics (`data.cleaned`)
+
+```{r echo=FALSE}
+cleaned.model.reduced = lm(price ~ lotSize + waterfront + age + landValue + newConstruction + 
+    livingArea + bathrooms, data = data.cleaned)
+
+cleaned.model.reduced.logged = lm(log(price) ~ lotSize + waterfront + age + landValue + newConstruction + 
+    livingArea + bathrooms, data = data.cleaned)
+```
+
+::: columns
+::: {.column width="60%"}
+```{r}
+assumption_plots(cleaned.model.reduced.logged)
+assumption_plots(cleaned.model.reduced)
+```
+:::
+
+::: {.column width="40%"}
+Based on the diagnostic plots on the left, we can see that [using the log transformation improves]{.blue} the model’s performance.
+
+Therefore, we selected [log-transformed model]{.red} as our [final model]{.red}.
+
+```{r}
+summary(cleaned.model.reduced.logged)
+```
+:::
+:::
+
+## Evaluation - cross validation
+
+::: callout-tip
+### Why use Cross-Validation?
+
+Cross-validation helps [prevent overfitting]{.red} by evaluating the model on different subsets of the data, improves the model with [**robustness**]{.red} and [**reliability**]{.red}.
+:::
+
+-   **Set the seed:** Ensures [*reproducibility*]{.red} of results by setting a fixed seed for randomness.
+-   **Set fold number:** Specify the number of folds for cross-validation to split the data into subsets.
+-   **Fit the model:** Define the regression model.
+-   **Perform cross-validation:** Apply the k-fold cross-validation to assess the model’s performance on [*unseen data*]{.blue}.
+
+```{r}
+set.seed(2002)
+ctrl <- trainControl(method = "cv", number = 10)
+final.model <- lm(log(price) ~ lotSize + waterfront + landValue + newConstruction + 
+    centralAir + livingArea + bathrooms,
+                  data = data.cleaned)
+final_model_cv <- train(log(price) ~ lotSize + waterfront + landValue + newConstruction + 
+    centralAir + livingArea + bathrooms, 
+                        data = data.cleaned,
+                        method = "lm",
+                        trControl = ctrl)
+#.. same with other two models
+```
+
+```{r echo=FALSE}
+nolog.model <- lm(price ~ lotSize + waterfront + landValue + newConstruction + 
+    centralAir + livingArea + bathrooms, 
+                  data = data.cleaned)
+
+full.model <- lm(log(price) ~ lotSize + waterfront + age + landValue + newConstruction + 
+    centralAir + heating + livingArea + bedrooms + bathrooms + 
+    rooms, data = data.cleaned)
+# 对nolog.model进行交叉验证
+nolog_model_cv <- train(price ~ lotSize + waterfront + landValue + newConstruction + 
+    centralAir + livingArea + bathrooms, 
+                        data = data.cleaned,
+                        method = "lm",
+                        trControl = ctrl)
+
+# 对full.model进行交叉验证
+full_model_cv <- train(log(price) ~ lotSize + waterfront + age + landValue + newConstruction + 
+                       centralAir + heating + livingArea + bedrooms + bathrooms + 
+                       rooms, 
+                       data = data.cleaned,
+                       method = "lm",
+                       trControl = ctrl)
+```
+
+## Evaluation - Interpret the Metrics
+
+::: columns
+::: {.column width="40%"}
+### [Metrics]{.blue}
+
+-   ⬆️ R-squared: Proportion of variance explained
+
+-   ⬇️ RMSE: Root Mean Square Error
+
+-   ⬇️ MAE: Mean Absolute Error
+:::
+
+::: {.column width="60%"}
+```{r echo=FALSE}
+
+model_metrics <- data.frame(
+  Model = c("Final Model", "Full Model (More Viriables)", "No Log Model"),
+  R_squared = c(max(final_model_cv$results$Rsquared),
+                max(full_model_cv$results$Rsquared),
+                max(nolog_model_cv$results$Rsquared)),
+  RMSE = c(min(final_model_cv$results$RMSE),
+           min(full_model_cv$results$RMSE),
+           min(nolog_model_cv$results$RMSE)),
+  MAE = c(min(final_model_cv$results$MAE),
+          min(full_model_cv$results$MAE),
+          min(nolog_model_cv$results$MAE))
+)
+
+metrics_table <- model_metrics %>%
+  kbl(align = c("l", "c", "c", "c")) %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = TRUE, 
+                font_size = 18) %>%
+  column_spec(1, width = "12em", bold = TRUE) %>%
+  column_spec(2, width = "15em", color = color.navy) %>%
+  column_spec(3, width = "15em") %>%
+  column_spec(4, width = "15em") %>%
+  row_spec(0, bold = TRUE, color = "white", background = color.navy) %>%
+  add_header_above(c(" " = 4), bold = TRUE, font_size = title_size)
+
+metrics_table
+```
+:::
+:::
+
+::: columns
+::: {.column width="50%"}
+#### [Log Transformation:]{.blue}
+
+-   Significantly improved model performance
+
+-   [Reduced]{.red} `RMSE` and `MAE` in log-transformed models
+
+<br>
+
+#### [Variable Selection:]{.blue}
+
+-   Additional variables in Full Model (Log) offer [*minimal improvement*]{.red}
+:::
+
+::: {.column width="50%"}
+#### [Model Performance:]{.blue}
+
+-   All models [explain **\~66-68%**]{.red} of price variance.
+
+-   Final Model (Log) and Full Model (Log) show [**similar performance**]{.red}
+
+-   No Log Model: higher `R-squared` but violated assumptions
+
+#### [Recommendation:]{.blue}
+
+-   Final Model (Log) preferred.
+
+-   Balances simplicity and predictive power
+:::
+:::
+
+## Prediction
+
+```{r}
+predictions <- predict(final.model, newdata = data.cleaned, interval = "prediction", level = 0.9)
+```
+
+The code above generates predictions from the final.model with a [90%]{.red} prediction interval for the `data.cleaned` dataset.
+
+<br>
+
+::: columns
+::: {.column width="70%"}
+```{r, echo=FALSE}
+plot_data <- data.frame(
+  actual = data.cleaned$price,
+  predicted = exp(predictions[, "fit"]),
+  lower = exp(predictions[, "lwr"]),
+  upper = exp(predictions[, "upr"])
+)
+
+coverage <- mean(plot_data$actual >= plot_data$lower & plot_data$actual <= plot_data$upper)
+
+p <- ggplot(plot_data, aes(x = actual, y = predicted)) +
+  geom_point(alpha = 0.5, color = "blue", size = 1) +
+  geom_abline(intercept = 0, slope = 1, color = "red", linetype = "dashed") +
+  geom_errorbar(aes(ymin = lower, ymax = upper), alpha = 0.2, color = "purple") +
+  labs(title = paste("Predicted vs Actual Values with 90% Prediction Intervals"),
+       x = "Actual Values",
+       y = "Predicted Values") +
+  scale_x_continuous(labels = scales::dollar_format(scale = 1/1000, suffix = "K")) +
+  scale_y_continuous(labels = scales::dollar_format(scale = 1/1000, suffix = "K")) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 24, color = color.text),
+    axis.title = element_text(size = 18, color = color.text),
+    axis.text = element_text(size = 16, color = color.text)
+    )+
+  coord_cartesian(xlim = c(0, max(plot_data$actual)), 
+                  ylim = c(0, max(plot_data$upper)))
+
+print(p)
+
+```
+:::
+
+::: {.column width="30%"}
+
+### [Coverage rate]{.red}: `r round(coverage,4)*100`%
+
+<br>
+
+### Legend:
+- [**Blue dots**:]{.blue} actual observations
+- [**Red dashed line**:]{.red} perfect prediction
+- [**Purple shades**:]{.purple} prediction intervals
+
+:::
+:::
+
+## Model Summary
+
+::: callout-tip
+### Formula
+
+$$
+\begin{aligned}
+\log(\text{price}) = & 11.18 + 0.06311 \times \text{lotSize} + 0.3858 \times \text{waterfront} \\
+& + 0.000004020 \times \text{landValue} - 0.1751 \times \text{newConstruction} \\
+& + 0.06882 \times \text{centralAir} + 0.0003256 \times \text{livingArea} \\
+& + 0.1266 \times \text{bathrooms}
+\end{aligned}
+$$
+:::
+
+::: columns
+::: {.column width="40%"}
+### Performance
+
+```{r echo=FALSE}
+prediction_accuracy <- percent(coverage)
+
+finalmodel_metrics <- data.frame(
+  Metric = c("R-squared", "RMSE", "MAE", "Prediction Accuracy"),
+  Value = c(
+    round(max(final_model_cv$results$Rsquared),4),
+    round(min(final_model_cv$results$RMSE),4),
+    round(min(final_model_cv$results$MAE),4),
+    prediction_accuracy
+  )
+)
+
+performance_table <- finalmodel_metrics %>%
+  kbl(caption = "Final Model Performance Metrics",
+      col.names = c("Metric", "Value"),
+      align = c("l", "r"),
+      digits = c(0, 4)) %>%
+  kable_styling(full_width = FALSE, font_size = 14) %>%
+  column_spec(1, bold = TRUE) %>%
+  column_spec(2, width = "100px") %>%
+  row_spec(0, bold = TRUE, color = "white", background = "#1C5F9E")
+```
+
+```{r fig.width=6,echo=FALSE}
+performance_table
+```
+:::
+
+::: {.column width="60%"}
+```{r echo=FALSE}
+assumption_plots(final.model)
+```
+:::
+:::
+
+## Conclusion
+
+### [Key Variables:]{.red}
+
+-   Significant predictors align with real estate trends.
+
+```{r echo=FALSE}
+coef_data <- data.frame(
+  Variable = c("bathrooms", "newConstruction", "lotSize", "centralAir", "waterfront"),
+  Coefficient = c(1.266e-01, -1.751e-01, 6.311e-02, 6.882e-02, 3.858e-01),
+  t_value = c(9.611, -5.830, 5.666, 5.342, 2.852),
+  Significance = c("***", "***", "***", "***", "**")
+)
+
+
+coef_data <- coef_data[order(-abs(coef_data$t_value)),]
+
+
+coef_table <- coef_data %>%
+  kbl(caption = "Key Variables in Housing Price Prediction",
+      col.names = c("Variable", "Coefficient", "t-value", "Significance"),
+      align = c("l", "r", "r", "c"),
+      digits = c(0, 5, 3, 0)) %>%
+  kable_styling(full_width = FALSE, font_size = 14) %>%
+  column_spec(1, bold = TRUE) %>%
+  column_spec(2:4, width = "100px") %>%
+  row_spec(0, bold = TRUE, color = "white", background = "#1C5F9E")
+
+
+coef_table
+```
+
+### [Real Estate Insights:]{.red}
+
+-   [**Waterfront properties**]{.purple} significantly boost value with a 38.58% premium, while each additional bathroom increases logged price by about 12.66%
+-   [**New constructions**]{.purple} surprisingly show a negative effect (-17.51%), possibly due to their location or market timing
+
+## Discussion
+
+::: columns
+::: {.column width="50%"}
+```{r,echo=FALSE}
+formula(final.model)
+p2
+```
+
+### Outliers:
+
+-   Removed outliers for better model performance, but the cleaned dataset limits [***generalization***]{.blue} to extreme cases.
+:::
+
+::: {.column width="50%"}
+### Model Robustness:
+
+-   The **log-transformed model** explained \~66% of price variance ([**R-squared ≈ 0.6625**]{.red}), with strong metrics ([**RMSE: 2.34**, **MAE: 1.87**]{.red}).
+-   **Cross-validation** confirmed the model’s ability to [generalize]{.red}, making it a robust predictor, especially for [**mid-range properties**]{.red}.
+
+### Limitations:
+
+-   Limitations include slight [**non-linearity**]{.blue} and [**non-normality**]{.blue} in predicting high-end properties, suggesting further refinements may be needed for luxury homes.
+:::
+:::
